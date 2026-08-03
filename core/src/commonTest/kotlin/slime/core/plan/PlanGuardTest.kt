@@ -1,0 +1,97 @@
+package slime.core.plan
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import slime.core.policy.PolicyEngine
+import slime.core.policy.PolicyJson
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/**
+ * commonTest — JVM·JS 양쪽 실행. 모든 렌더러의 최후 방어선이
+ * 플랫폼과 무관하게 동일하게 동작함을 보장한다.
+ */
+class PlanGuardTest {
+
+    private val table = PolicyJson.parseTable(
+        """{"gateVersion":"pol-guard","rules":[]}"""
+    )
+
+    private fun validPlan(): JsonObject {
+        val planner = VariantPlanner(PolicyEngine())
+        val request = PlanRequest(
+            taskId = "t1", stateVersion = 3, taskRisk = "low",
+            proposal = IntentProposal(
+                proposalId = "p1", taskId = "t1", agentId = "a", trustTier = "domain",
+                components = listOf(
+                    ProposalComponent("summary", "artifact://x/1", actions = listOf("open"))
+                ),
+                preferredDensity = Density.STANDARD,
+                confidence = 0.9, expiresAt = "2026-08-03T11:00:00+09:00",
+            ),
+            target = DeviceView("device:web.a", "web"),
+            trigger = "demo", snapshotRef = "snapshot://t1/v3",
+        )
+        val plan = (planner.plan(table, request) as PlanOutcome.Planned).plan
+        return PlanJson.toJson(plan)
+    }
+
+    @Test
+    fun plannerOutputPassesTheGuard() {
+        val result = PlanGuard.validate(validPlan(), expectedDevice = "device:web.a")
+        val accepted = assertIs<PlanGuard.Result.Accepted>(result)
+        assertEquals("allow", accepted.verdict)
+    }
+
+    @Test
+    fun planWithoutPolicyDecisionIsRejected() {
+        val stripped = buildJsonObject {
+            validPlan().filterKeys { it != "policyDecision" }.forEach { (k, v) -> put(k, v) }
+        }
+        val result = PlanGuard.validate(stripped)
+        val rejected = assertIs<PlanGuard.Result.Rejected>(result)
+        assertTrue(rejected.reasons.any { "policyDecision" in it })
+    }
+
+    @Test
+    fun planWithoutRevertTokenIsRejected() {
+        val base = validPlan()
+        val brokenAdaptation = buildJsonObject {
+            (base["adaptation"] as JsonObject).filterKeys { it != "revertToken" }
+                .forEach { (k, v) -> put(k, v) }
+        }
+        val broken = buildJsonObject {
+            base.forEach { (k, v) -> if (k == "adaptation") put(k, brokenAdaptation) else put(k, v) }
+        }
+        val rejected = assertIs<PlanGuard.Result.Rejected>(PlanGuard.validate(broken))
+        assertTrue(rejected.reasons.any { "revertToken" in it })
+    }
+
+    @Test
+    fun unknownPatternIsRejected() {
+        val base = validPlan()
+        val injected = buildJsonObject {
+            base.forEach { (k, v) ->
+                if (k == "components") {
+                    put(k, kotlinx.serialization.json.buildJsonArray {
+                        add(buildJsonObject {
+                            put("componentId", kotlinx.serialization.json.JsonPrimitive("evil"))
+                            put("pattern", kotlinx.serialization.json.JsonPrimitive("ArbitraryWebView"))
+                        })
+                    })
+                } else put(k, v)
+            }
+        }
+        val rejected = assertIs<PlanGuard.Result.Rejected>(PlanGuard.validate(injected))
+        assertTrue(rejected.reasons.any { "ArbitraryWebView" in it })
+    }
+
+    @Test
+    fun planForAnotherDeviceIsRejected() {
+        val result = PlanGuard.validate(validPlan(), expectedDevice = "device:web.b")
+        val rejected = assertIs<PlanGuard.Result.Rejected>(result)
+        assertTrue(rejected.reasons.any { "다른 장치" in it })
+    }
+}

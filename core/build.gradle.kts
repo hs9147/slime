@@ -20,7 +20,8 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             // JsonElement 트리 파싱만 사용 — 컴파일러 플러그인 불필요. JS·Native 지원.
-            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+            // 계약 페이로드(UIPlan 등)가 JsonObject로 오가므로 렌더러에 api로 노출한다.
+            api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

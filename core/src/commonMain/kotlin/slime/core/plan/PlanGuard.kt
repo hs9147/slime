@@ -1,0 +1,83 @@
+package slime.core.plan
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * 렌더러 측 최후 방어선 (아키텍처 P3·P5의 이중 방어).
+ *
+ * 모든 디바이스 렌더러(웹·워치·폴더블·iOS)는 수신한 UIPlan을 렌더링하기 전에
+ * 이 검증을 통과시켜야 한다. Hub가 오작동하거나 채널이 오염되어도, 정책 판정과
+ * 복귀 토큰이 없는 계획은 디바이스에서 거부된다.
+ */
+object PlanGuard {
+
+    /** 1차 컴포넌트 라이브러리 — 이 밖의 패턴은 렌더링을 거부한다 (악성 UI 인젝션 방어). */
+    val KNOWN_PATTERNS: Set<String> = setOf(
+        "SemanticAction", "GlanceCapsule", "ProgressiveReveal", "PrivacyVeil",
+        "DeviceHandoff", "SplitAttentionGuard", "ConfidenceBadge", "ExplainUndoChip",
+        "DegradedModeShell", "List", "Detail", "StepFlow",
+    )
+
+    private val SPEC_VERSION = Regex("^slime\\.ui-plan/1\\.[0-9]+$")
+
+    sealed class Result {
+        /** verdict는 allow 또는 requireConfirmation — deny는 여기 도달할 수 없다. */
+        data class Accepted(val verdict: String, val plan: JsonObject) : Result()
+        data class Rejected(val reasons: List<String>) : Result()
+    }
+
+    fun validate(plan: JsonObject, expectedDevice: String? = null): Result {
+        val reasons = mutableListOf<String>()
+
+        val spec = plan.str("specVersion")
+        if (spec == null || !SPEC_VERSION.matches(spec)) {
+            reasons += "specVersion이 slime.ui-plan/1.x가 아님: $spec"
+        }
+
+        val decision = plan["policyDecision"] as? JsonObject
+        val verdict = decision?.str("verdict")
+        when {
+            decision == null -> reasons += "policyDecision 없음 — 게이트를 거치지 않은 계획"
+            verdict !in setOf("allow", "requireConfirmation") ->
+                reasons += "허용되지 않는 verdict: $verdict"
+            decision.str("gateVersion").isNullOrEmpty() -> reasons += "gateVersion 없음"
+        }
+
+        val adaptation = plan["adaptation"] as? JsonObject
+        when {
+            adaptation == null -> reasons += "adaptation 없음"
+            adaptation.str("revertToken").isNullOrEmpty() ->
+                reasons += "revertToken 없음 — 복귀 불가능한 자동 변경은 금지 (P5)"
+            adaptation.str("explanation").isNullOrEmpty() ->
+                reasons += "explanation 없음 — 이유 없는 자동 변경은 금지"
+        }
+
+        val components = runCatching { plan["components"]?.jsonArray }.getOrNull()
+        if (components.isNullOrEmpty()) {
+            reasons += "components 비어 있음"
+        } else {
+            components.forEachIndexed { i, el ->
+                val pattern = runCatching { el.jsonObject.str("pattern") }.getOrNull()
+                if (pattern !in KNOWN_PATTERNS) {
+                    reasons += "components[$i]: 허용 목록 밖의 패턴 '$pattern'"
+                }
+            }
+        }
+
+        if (expectedDevice != null) {
+            val target = plan.str("target")
+            if (target != expectedDevice) {
+                reasons += "다른 장치의 계획: target=$target, 이 장치=$expectedDevice (혼동 공격 방어)"
+            }
+        }
+
+        return if (reasons.isEmpty()) Result.Accepted(verdict!!, plan)
+        else Result.Rejected(reasons)
+    }
+
+    private fun JsonObject.str(key: String): String? =
+        runCatching { this[key]?.jsonPrimitive?.content }.getOrNull()
+}

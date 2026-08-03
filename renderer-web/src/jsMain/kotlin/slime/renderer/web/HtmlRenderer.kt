@@ -1,0 +1,130 @@
+package slime.renderer.web
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import slime.core.plan.PlanGuard
+
+/** 렌더러가 아는 장치 관점의 상태 — Continuity grant와 Propose 승인 여부. */
+data class RenderContext(
+    val deviceRef: String,
+    val grant: String,          // "interactive" | "observe"
+    val confirmed: Boolean = false, // requireConfirmation 계획의 사용자 승인 여부
+)
+
+/**
+ * 웹 렌더러 (ADR-7: 웹은 1차로 검토·관찰 표면).
+ *
+ * UIPlan JSON → HTML 문자열의 순수 함수. DOM 배선(이벤트)은 Bootstrap이 담당한다.
+ * 규칙:
+ * - 렌더링 전 PlanGuard 통과 필수 — 실패하면 거부 카드만 표시 (P3·P5 이중 방어)
+ * - grant=observe면 모든 행동 비활성 + "이 기기로 가져오기" 제시 (암묵 강탈 금지)
+ * - verdict=requireConfirmation이면 승인 배너가 뜨고 승인 전까지 행동 비활성 (Propose)
+ * - adaptation 설명은 Explain & Undo 칩으로 상시 표시
+ * - 계획에서 온 모든 문자열은 이스케이프 (콘텐츠 주입 방어)
+ */
+object HtmlRenderer {
+
+    fun render(planJson: JsonObject, context: RenderContext): String {
+        val result = PlanGuard.validate(planJson, expectedDevice = context.deviceRef)
+        if (result is PlanGuard.Result.Rejected) {
+            return """
+                |<div class="plan-rejected" role="alert">
+                |  <strong>계획 거부됨</strong>
+                |  <ul>${result.reasons.joinToString("") { "<li>${esc(it)}</li>" }}</ul>
+                |</div>
+            """.trimMargin()
+        }
+        val accepted = result as PlanGuard.Result.Accepted
+        val plan = accepted.plan
+
+        val needsConfirmation = accepted.verdict == "requireConfirmation" && !context.confirmed
+        val observing = context.grant != "interactive"
+        val actionsDisabled = observing || needsConfirmation
+
+        val sb = StringBuilder()
+        sb.append("""<div class="ui-plan" data-plan-id="${esc(plan.str("planId"))}">""")
+
+        if (needsConfirmation) {
+            sb.append(
+                """<div class="confirm-banner" role="alertdialog">""" +
+                    """<span>이 변경에는 확인이 필요합니다</span>""" +
+                    """<button class="confirm-apply" data-confirm>적용</button>""" +
+                    """<button class="confirm-dismiss" data-dismiss>유지</button></div>"""
+            )
+        }
+        if (observing) {
+            sb.append(
+                """<div class="observe-notice">다른 기기에서 작업 중 — 여기서는 보기만 가능합니다 """ +
+                    """<button class="takeover" data-takeover>이 기기로 가져오기</button></div>"""
+            )
+        }
+
+        for (el in plan.getValue("components").jsonArray) {
+            val c = el.jsonObject
+            val id = c.str("componentId")
+            when (val pattern = c.str("pattern")) {
+                "SemanticAction" -> {
+                    val disabled = if (actionsDisabled) " disabled" else ""
+                    sb.append(
+                        """<button class="semantic-action" data-component-id="${esc(id)}" """ +
+                            """data-action-id="${esc(c.str("actionId"))}" """ +
+                            """data-risk="${esc(c.str("risk"))}"$disabled>${esc(label(id))}</button>"""
+                    )
+                }
+                "GlanceCapsule", "List", "Detail", "StepFlow" -> {
+                    val density = c.str("density")
+                    sb.append(
+                        """<section class="pattern-${pattern.lowercase()}" """ +
+                            """data-component-id="${esc(id)}" data-density="${esc(density)}">""" +
+                            """<h3>${esc(label(id))}</h3>""" +
+                            """<p class="density-note">${esc(densityNote(density))}</p></section>"""
+                    )
+                }
+                else -> {
+                    // PlanGuard 허용 목록 내 기타 패턴 — 1차 웹 표면에서는 자리표시만
+                    sb.append(
+                        """<section class="pattern-${pattern.lowercase()}" """ +
+                            """data-component-id="${esc(id)}">${esc(label(id))}</section>"""
+                    )
+                }
+            }
+        }
+
+        val adaptation = plan.getValue("adaptation").jsonObject
+        sb.append(
+            """<div class="explain-undo-chip">""" +
+                """<span class="explanation">${esc(adaptation.str("explanation"))}</span>""" +
+                """<button class="undo" data-revert="${esc(adaptation.str("revertToken"))}"""" +
+                (if (observing) " disabled" else "") +
+                """>원래대로</button></div>"""
+        )
+
+        sb.append("</div>")
+        return sb.toString()
+    }
+
+    private fun label(componentId: String): String = componentId.substringAfterLast('.')
+
+    private fun densityNote(density: String): String = when (density) {
+        "summary" -> "요약 보기"
+        "standard" -> "표준 보기"
+        "detail" -> "상세 보기"
+        else -> ""
+    }
+
+    private fun JsonObject.str(key: String): String =
+        this[key]?.jsonPrimitive?.content ?: ""
+
+    private fun esc(s: String): String = buildString(s.length) {
+        for (ch in s) when (ch) {
+            '&' -> append("&amp;")
+            '<' -> append("&lt;")
+            '>' -> append("&gt;")
+            '"' -> append("&quot;")
+            '\'' -> append("&#39;")
+            else -> append(ch)
+        }
+    }
+}

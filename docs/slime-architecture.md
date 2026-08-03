@@ -303,6 +303,7 @@ slime/
 ├── renderer-foldable/    # Compose 렌더러
 ├── renderer-wear/        # Wear Compose 렌더러
 ├── renderer-glasses/     # M4+ 스텁
+├── renderer-web/         # Kotlin/JS 렌더러 (ADR-7: 1차는 검토·관찰 표면)
 ├── agents/               # 에이전트 SDK + 샘플 Domain Agent (일정·메시지)
 ├── testkit/              # 시나리오 시뮬레이터 (센서 리플레이, 접근성 회귀, 정책 골든 테스트)
 └── docs/
