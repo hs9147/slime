@@ -216,11 +216,10 @@ flowchart TB
 - id: acc.layout-stability
   tier: accessibility            # P4 우선순위 계층
   when:
-    userSetting: layoutStabilityLock == true
-  deny:
-    adaptations: [reposition, densityChange]
-  allow:
-    adaptations: [contentUpdate]
+    userSetting.layoutStabilityLock: true
+    # 숫자 임계는 ">= n" / "<= n" 문자열, fact 경로는 fact.<kind>.value|confidence
+  deny: [reposition, densityChange]
+  allow: [contentUpdate]         # 한 규칙에 여러 효과 가능 — 대상 adaptation은 서로소
   explanation: "레이아웃 고정 설정이 켜져 있습니다"
 ```
 
