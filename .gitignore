@@ -4,3 +4,4 @@ build/
 .idea/
 .kotlin/
 __pycache__/
+kotlin-js-store/

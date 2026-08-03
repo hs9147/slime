@@ -54,7 +54,7 @@ class VariantPlanner(private val engine: PolicyEngine) {
                 }
                 Verdict.DENY -> {
                     decision.denied.forEach { (adaptation, d) ->
-                        denials.putIfAbsent(adaptation, d.ruleId)
+                        if (adaptation !in denials) denials[adaptation] = d.ruleId
                         d.explanation?.let { if (it !in denialExplanations) denialExplanations += it }
                     }
                 }

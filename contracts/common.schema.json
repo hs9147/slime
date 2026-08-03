@@ -29,7 +29,7 @@
     },
     "surface": {
       "type": "string",
-      "enum": ["watch", "foldable", "glasses", "phone", "publicDisplay", "drivingHUD"]
+      "enum": ["watch", "foldable", "glasses", "phone", "web", "publicDisplay", "drivingHUD"]
     },
     "deviceRef": {
       "type": "string",

@@ -105,7 +105,7 @@ flowchart TB
 ### 3.2 이벤트 버스
 
 - 형식: **CloudEvents 1.0** JSON, 페이로드는 JSON Schema 검증.
-- 전송: Hub 내부는 인프로세스 버스, 디바이스↔Hub는 1차에서 **gRPC 양방향 스트림**(Wear Data Layer는 지연 보장이 없어 실시간 채널로 부적합; 페어링·저전력 백업 채널로만 사용).
+- 전송: Hub 내부는 인프로세스 버스. 디바이스↔Hub는 **채널 추상화(봉투 스트림 인터페이스) 위에 플랫폼 어댑터**로 구현한다 — Android는 gRPC 양방향 스트림, 웹은 WebSocket(브라우저는 gRPC 양방향 스트림 미지원, `docs/platform-support-review.md` §4.2), Apple Watch는 Watch Connectivity. Wear Data Layer는 지연 보장이 없어 실시간 채널로 부적합하며 페어링·저전력 백업 채널로만 사용한다.
 - 모든 이벤트 공통 필드: `id`(멱등키), `source`, `type`, `time`, `specversion`, `dataschema`, 그리고 확장 속성 `slimetaskid`, `slimestateversion`.
 
 ## 4. 핵심 데이터 모델
@@ -285,7 +285,7 @@ sequenceDiagram
 | 폴더블 렌더러 | Jetpack Compose + WindowSizeClass + 힌지 API | 플랫폼 가드레일 우선(제안서 권장) |
 | 워치 렌더러 | Wear Compose + Tiles | 글랜서블·짧은 상호작용 패턴 기본 제공 |
 | 글래스 렌더러 | Android XR / Compose Glimmer (M4부터) | 1~3개월차는 워치·폴더블 우선, 글래스는 스텁 어댑터 |
-| 디바이스↔Hub 채널 | gRPC 스트림 (Wi-Fi/BT), Wear Data Layer는 백업 | 실시간성 + 저전력 폴백 |
+| 디바이스↔Hub 채널 | 채널 추상화 + 플랫폼 어댑터 (Android: gRPC 스트림, 웹: WebSocket, Wear Data Layer는 백업) | 실시간성 + 저전력 폴백 + 브라우저 호환 (§3.2) |
 | 계약 | JSON Schema 2020-12, CloudEvents 1.0 | 제안서 권장. 스키마는 `contracts/` 디렉터리에서 단일 소스 관리, 코드 생성 |
 | 에이전트 실행 | Hub 외부 프로세스, gRPC로 Proposal 제출 | P2 구조적 격리 — 같은 프로세스에 두지 않음 |
 | 로컬 저장 | SQLite (Task 캐시·스냅샷·이벤트 큐) | 단순·검증됨 |
@@ -324,8 +324,10 @@ CI 게이트: (1) 계약 스키마 하위 호환 검사, (2) 정책 골든 테�
 
 | # | 결정 사항 | 기한 | 비고 |
 |---|---|---|---|
-| ADR-1 | Hub의 클라우드 이전 시점과 멀티 Hub(폰+태블릿) 정책 | M3 말 | 1차는 단일 폰 Hub로 고정 |
+| ADR-1 | Hub의 클라우드 이전 시점과 멀티 Hub(폰+태블릿) 정책. **iOS 지원 시 클라우드 Hub를 1차로 승격할지 포함** — iOS는 상시 백그라운드 Hub 호스팅 불가 (`docs/platform-support-review.md` §3.2) | iOS 착수 결정 시점 | Android 단독 기간은 단일 폰 Hub 유지 |
 | ADR-2 | 글래스 렌더러의 Glimmer vs 자체 최소 렌더러 | M3 말 | Android XR SDK 성숙도 재평가 |
 | ADR-3 | 스냅샷 보존 기간·용량 정책 | M2 | 저장 공간 vs 복귀 가능성 |
 | ADR-4 | 에이전트 trustTier별 버스 구독 범위 세분화 | M2 | ContextFact sensitivity와 교차 설계 |
 | ADR-5 | 오버라이드율·과차단율의 목표 임계값 | 파일럿 후 | 검토 의견 §3 — 측정 후 설정 |
+| ADR-6 | 디바이스↔Hub 전송: WebSocket 단일화 vs 플랫폼별 어댑터 유지 | 웹 렌더러 착수 전 | 봉투가 CloudEvents JSON이라 교체 비용은 어댑터 계층에 한정 |
+| ADR-7 | 웹 표면의 역할 제한: observe 전용 vs interactive 허용(웹의 리스 보유 여부) | 웹 렌더러 착수 전 | 브라우저 백그라운드 탭은 하트비트 유지 불가 |
