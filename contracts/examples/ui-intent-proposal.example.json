@@ -1,0 +1,31 @@
+{
+  "specVersion": "slime.ui-intent/1.0",
+  "proposalId": "01J6QXAMPLE",
+  "taskId": "trip.plan.seoul",
+  "agent": {
+    "id": "mentor.travel",
+    "version": "4.2",
+    "trustTier": "domain"
+  },
+  "semanticComponents": [
+    {
+      "role": "optionComparison",
+      "contentRef": "artifact://travel/options/7",
+      "actions": ["select", "expand", "save"],
+      "risk": "low",
+      "privacy": "personal"
+    }
+  ],
+  "preferredPresentation": {
+    "density": "summary",
+    "modalities": ["visual", "speech"],
+    "surfaces": ["foldable", "glasses"]
+  },
+  "constraints": {
+    "mustShow": ["price", "date"],
+    "mustNotExpose": ["passportNumber"],
+    "requiresConfirmation": false
+  },
+  "confidence": 0.91,
+  "expiresAt": "2026-08-02T10:15:00+09:00"
+}

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slime.dev/contracts/v1/context-fact.schema.json",
+  "title": "ContextFact",
+  "description": "Context Fusion이 생성하는 맥락 추정치. 추정은 사실이 아니다 — confidence와 validUntil이 필수다 (아키텍처 원칙 P6).",
+  "type": "object",
+  "properties": {
+    "specVersion": {
+      "type": "string",
+      "pattern": "^slime\\.context-fact/1\\.[0-9]+$"
+    },
+    "factId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "type": "string",
+      "description": "Fact 유형. 1차 프로토타입은 mobility, handAvailability 2종.",
+      "enum": ["mobility", "handAvailability", "gazeAvailability", "attentionLoad", "socialContext", "noiseLevel", "connectivity", "power"]
+    },
+    "value": {
+      "type": ["string", "number", "boolean"]
+    },
+    "confidence": { "$ref": "common.schema.json#/$defs/confidence" },
+    "observedAt": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "validUntil": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "sources": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1
+    },
+    "sensitivity": { "$ref": "common.schema.json#/$defs/sensitivity" },
+    "userOverridable": { "type": "boolean" }
+  },
+  "required": [
+    "specVersion",
+    "factId",
+    "kind",
+    "value",
+    "confidence",
+    "observedAt",
+    "validUntil",
+    "sources",
+    "sensitivity",
+    "userOverridable"
+  ],
+  "additionalProperties": false
+}

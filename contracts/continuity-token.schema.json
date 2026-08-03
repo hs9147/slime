@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slime.dev/contracts/v1/continuity-token.schema.json",
+  "title": "ContinuityToken",
+  "description": "장치 간 작업 소유권 토큰. Continuity Manager만 발급·이전한다. 한 작업의 interactive 토큰은 항상 정확히 1개다.",
+  "type": "object",
+  "properties": {
+    "specVersion": {
+      "type": "string",
+      "pattern": "^slime\\.continuity/1\\.[0-9]+$"
+    },
+    "tokenId": {
+      "type": "string",
+      "pattern": "^ct-[A-Za-z0-9._-]+$"
+    },
+    "taskId": { "type": "string", "minLength": 1 },
+    "holder": { "$ref": "common.schema.json#/$defs/deviceRef" },
+    "grant": {
+      "type": "string",
+      "enum": ["interactive", "observe"]
+    },
+    "stateVersion": { "$ref": "common.schema.json#/$defs/stateVersion" },
+    "issuedAt": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "leaseUntil": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "handoff": {
+      "type": "object",
+      "description": "인계로 발급된 토큰인 경우의 이력.",
+      "properties": {
+        "from": { "$ref": "common.schema.json#/$defs/deviceRef" },
+        "reason": { "type": "string", "minLength": 1 },
+        "snapshotRef": { "$ref": "common.schema.json#/$defs/snapshotRef" }
+      },
+      "required": ["from", "reason", "snapshotRef"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["specVersion", "tokenId", "taskId", "holder", "grant", "stateVersion", "issuedAt", "leaseUntil"],
+  "additionalProperties": false
+}

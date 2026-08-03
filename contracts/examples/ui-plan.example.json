@@ -1,0 +1,32 @@
+{
+  "specVersion": "slime.ui-plan/1.0",
+  "planId": "up-01J8QXAMPLE",
+  "taskId": "msg.reply.7f3a",
+  "basedOn": { "stateVersion": 12, "contextFacts": ["cf-91", "cf-94"] },
+  "target": "device:watch.a",
+  "components": [
+    {
+      "componentId": "msg.summary",
+      "pattern": "GlanceCapsule",
+      "density": "summary"
+    },
+    {
+      "componentId": "msg.replyAction",
+      "pattern": "SemanticAction",
+      "implementation": "button",
+      "actionId": "act.reply",
+      "risk": "low"
+    }
+  ],
+  "adaptation": {
+    "trigger": "handoff:watch",
+    "explanation": "손목에서는 요약과 답장 버튼만 표시합니다",
+    "revertToken": "snapshot://task/7f3a/v12",
+    "minHoldMs": 3000
+  },
+  "policyDecision": {
+    "gateVersion": "pol-2026-08-01",
+    "verdict": "allow",
+    "auditRef": "au-01J8QXAMPLE"
+  }
+}

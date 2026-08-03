@@ -114,6 +114,7 @@ flowchart TB
 
 ```json
 {
+  "specVersion": "slime.task-graph/1.0",
   "taskId": "msg.reply.7f3a",
   "version": 12,
   "intent": "replyToMessage",
@@ -125,7 +126,7 @@ flowchart TB
     { "nodeId": "n3", "kind": "confirm", "state": "pending",
       "requires": ["n2"], "risk": "medium" }
   ],
-  "owner": { "userId": "u1", "activeDevice": "foldable.a" },
+  "owner": { "userId": "u1", "activeDevice": "device:foldable.a" },
   "accessibilityProfile": "user-default",
   "createdBy": "agent:orchestrator@1.3"
 }

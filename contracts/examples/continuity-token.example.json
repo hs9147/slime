@@ -1,0 +1,15 @@
+{
+  "specVersion": "slime.continuity/1.0",
+  "tokenId": "ct-01J8QXAMPLE",
+  "taskId": "msg.reply.7f3a",
+  "holder": "device:foldable.a",
+  "grant": "interactive",
+  "stateVersion": 12,
+  "issuedAt": "2026-08-03T10:00:00+09:00",
+  "leaseUntil": "2026-08-03T10:00:30+09:00",
+  "handoff": {
+    "from": "device:watch.a",
+    "reason": "inputComplexityExceeded",
+    "snapshotRef": "snapshot://task/7f3a/v12"
+  }
+}
