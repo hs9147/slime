@@ -1,0 +1,202 @@
+package slime.core.continuity
+
+import java.time.Instant
+
+/** 테스트 주입 가능한 시계. 프로덕션은 시스템 시계, 테스트는 가상 시계. */
+fun interface Clock {
+    fun millis(): Long
+}
+
+enum class Grant { INTERACTIVE, OBSERVE, NONE }
+
+data class ContinuityToken(
+    val tokenId: String,
+    val taskId: String,
+    val holder: String,
+    val grant: Grant,
+    val stateVersion: Long,
+    val issuedAtMillis: Long,
+    val leaseUntilMillis: Long,
+    val handoff: HandoffInfo? = null,
+)
+
+data class HandoffInfo(val from: String, val reason: String, val snapshotRef: String)
+
+/** 인계 준비 단계의 결과 — 현 보유 장치가 미커밋 입력을 커밋(또는 폐기)한 결과. */
+sealed class PrepareResult {
+    data class Committed(val stateVersion: Long, val snapshotRef: String) : PrepareResult()
+    data class Failed(val reason: String) : PrepareResult()
+}
+
+sealed class HandoffResult {
+    data class Transferred(val token: ContinuityToken) : HandoffResult()
+
+    /** 준비 실패 — 토큰은 원 보유자에 잔류한다 (아키텍처 §4.3 규칙 3). */
+    data class Failed(val reason: String, val currentHolder: String) : HandoffResult()
+
+    /** 이미 대상 장치가 보유 중 — 멱등 성공. */
+    data class AlreadyHolder(val token: ContinuityToken) : HandoffResult()
+}
+
+/**
+ * Continuity Manager (아키텍처 §4.3).
+ *
+ * 불변조건:
+ * - 한 작업의 INTERACTIVE 토큰은 항상 정확히 1개. 다른 장치는 OBSERVE로 강등.
+ * - 토큰은 리스 기반: 하트비트로 갱신, 만료 시 회수되고 작업은 suspended.
+ *   (장치 크래시·연결 단절 시 소유권 미아 방지)
+ * - 인계는 준비(커밋)→스냅샷→이전 순서. 준비 실패 시 토큰은 원 보유자에 남는다.
+ * - 암묵 강탈 금지: 이전은 이 API를 통해서만 일어난다. 비보유 장치의 입력은
+ *   렌더러가 grantOf()==OBSERVE로 로컬 차단하고 "가져오기"를 제시한다.
+ *
+ * 단계별 타임아웃(300ms)과 전체 예산(1초)은 전송 계층(gRPC 어댑터)이 강제한다 —
+ * 여기서는 순서와 소유권 불변조건만 보장한다.
+ */
+class ContinuityManager(
+    private val clock: Clock,
+    private val leaseMillis: Long = 30_000,
+    private val onLeaseExpired: (taskId: String, lastHolder: String) -> Unit = { _, _ -> },
+) {
+    private data class TaskState(
+        var interactive: ContinuityToken?,
+        val observers: MutableSet<String> = mutableSetOf(),
+    )
+
+    private val tasks = mutableMapOf<String, TaskState>()
+    private var seq = 0
+
+    @Synchronized
+    fun issue(taskId: String, device: String, stateVersion: Long): ContinuityToken {
+        sweep(taskId)
+        val state = tasks.getOrPut(taskId) { TaskState(null) }
+        check(state.interactive == null) {
+            "task $taskId already has an interactive holder: ${state.interactive!!.holder}"
+        }
+        val token = newToken(taskId, device, stateVersion, handoff = null)
+        state.interactive = token
+        state.observers.remove(device)
+        return token
+    }
+
+    @Synchronized
+    fun observe(taskId: String, device: String) {
+        val state = tasks.getOrPut(taskId) { TaskState(null) }
+        if (state.interactive?.holder != device) state.observers.add(device)
+    }
+
+    /** 렌더러의 입력 차단 판단 기준. */
+    @Synchronized
+    fun grantOf(taskId: String, device: String): Grant {
+        sweep(taskId)
+        val state = tasks[taskId] ?: return Grant.NONE
+        return when {
+            state.interactive?.holder == device -> Grant.INTERACTIVE
+            device in state.observers -> Grant.OBSERVE
+            else -> Grant.NONE
+        }
+    }
+
+    /** @return 갱신된 토큰, 만료·불일치 시 null (보유 장치는 재발급 경로로 가야 한다) */
+    @Synchronized
+    fun heartbeat(tokenId: String): ContinuityToken? {
+        for ((taskId, state) in tasks) {
+            val token = state.interactive ?: continue
+            if (token.tokenId != tokenId) continue
+            sweep(taskId)
+            val alive = state.interactive ?: return null
+            if (alive.tokenId != tokenId) return null
+            val renewed = alive.copy(leaseUntilMillis = clock.millis() + leaseMillis)
+            state.interactive = renewed
+            return renewed
+        }
+        return null
+    }
+
+    /**
+     * 인계 프로토콜: 검증 → 준비(현 보유자 커밋) → 토큰 이전 → 원 보유자 강등.
+     * prepare는 Hub가 현 보유 장치와 통신하는 클로저다.
+     */
+    @Synchronized
+    fun handoff(
+        taskId: String,
+        to: String,
+        reason: String,
+        prepare: (currentHolder: String) -> PrepareResult,
+    ): HandoffResult {
+        sweep(taskId)
+        val state = tasks[taskId]
+        val current = state?.interactive
+            ?: return HandoffResult.Failed("no interactive holder (task suspended?)", currentHolder = "none")
+        if (current.holder == to) return HandoffResult.AlreadyHolder(current)
+
+        return when (val prepared = prepare(current.holder)) {
+            is PrepareResult.Failed ->
+                // 토큰은 원 보유자에 잔류 — 목적지에 재시도 UI를 제시할 근거
+                HandoffResult.Failed(prepared.reason, current.holder)
+
+            is PrepareResult.Committed -> {
+                val token = newToken(
+                    taskId, to, prepared.stateVersion,
+                    handoff = HandoffInfo(current.holder, reason, prepared.snapshotRef),
+                )
+                state.interactive = token
+                state.observers.add(current.holder) // 강등: 표시 유지, 입력 차단
+                state.observers.remove(to)
+                HandoffResult.Transferred(token)
+            }
+        }
+    }
+
+    /** 만료 리스 회수. Hub가 주기적으로 호출하거나, 모든 공개 API가 진입 시 수행한다. */
+    @Synchronized
+    fun sweepAll() = tasks.keys.toList().forEach { sweep(it) }
+
+    private fun sweep(taskId: String) {
+        val state = tasks[taskId] ?: return
+        val token = state.interactive ?: return
+        if (token.leaseUntilMillis <= clock.millis()) {
+            state.interactive = null
+            state.observers.add(token.holder)
+            onLeaseExpired(taskId, token.holder)
+        }
+    }
+
+    private fun newToken(
+        taskId: String,
+        holder: String,
+        stateVersion: Long,
+        handoff: HandoffInfo?,
+    ): ContinuityToken {
+        val now = clock.millis()
+        return ContinuityToken(
+            tokenId = "ct-%06d".format(++seq),
+            taskId = taskId,
+            holder = holder,
+            grant = Grant.INTERACTIVE,
+            stateVersion = stateVersion,
+            issuedAtMillis = now,
+            leaseUntilMillis = now + leaseMillis,
+            handoff = handoff,
+        )
+    }
+}
+
+/** ContinuityToken → contracts/continuity-token.schema.json 직렬화. */
+object TokenJson {
+    fun toJson(token: ContinuityToken): String = buildString {
+        append("{\"specVersion\":\"slime.continuity/1.0\"")
+        append(",\"tokenId\":\"").append(token.tokenId).append('"')
+        append(",\"taskId\":\"").append(token.taskId).append('"')
+        append(",\"holder\":\"").append(token.holder).append('"')
+        append(",\"grant\":\"").append(token.grant.name.lowercase()).append('"')
+        append(",\"stateVersion\":").append(token.stateVersion)
+        append(",\"issuedAt\":\"").append(Instant.ofEpochMilli(token.issuedAtMillis)).append('"')
+        append(",\"leaseUntil\":\"").append(Instant.ofEpochMilli(token.leaseUntilMillis)).append('"')
+        token.handoff?.let { h ->
+            append(",\"handoff\":{\"from\":\"").append(h.from)
+            append("\",\"reason\":\"").append(h.reason)
+            append("\",\"snapshotRef\":\"").append(h.snapshotRef).append("\"}")
+        }
+        append("}")
+    }
+}
