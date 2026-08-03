@@ -1,0 +1,134 @@
+package slime.core.plan
+
+import slime.core.policy.PolicyCompiler
+import slime.core.policy.PolicyEngine
+import slime.core.policy.RuleTable
+import slime.core.policy.Verdict
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class VariantPlannerTest {
+
+    private val planner = VariantPlanner(PolicyEngine())
+
+    private fun defaultTable(): RuleTable =
+        PolicyCompiler.compile(
+            javaClass.getResourceAsStream("/policy-source/default.yaml")!!
+                .readBytes().decodeToString()
+        ).table
+
+    private fun proposal() = IntentProposal(
+        proposalId = "01J6TEST",
+        taskId = "trip.plan.seoul",
+        agentId = "mentor.travel",
+        trustTier = "domain",
+        components = listOf(
+            ProposalComponent(
+                role = "optionComparison",
+                contentRef = "artifact://travel/options/7",
+                actions = listOf("select", "expand", "save"),
+                risk = "low",
+                privacy = "personal",
+            )
+        ),
+        preferredDensity = Density.STANDARD,
+        confidence = 0.91,
+        expiresAt = "2026-08-02T10:15:00+09:00",
+    )
+
+    private fun request(
+        surface: String,
+        deviceRef: String = "device:$surface.a",
+        facts: List<ContextFactView> = emptyList(),
+        userSettings: Map<String, Any?> = emptyMap(),
+        taskRisk: String = "low",
+    ) = PlanRequest(
+        taskId = "trip.plan.seoul",
+        stateVersion = 12,
+        taskRisk = taskRisk,
+        proposal = proposal(),
+        target = DeviceView(deviceRef, surface),
+        facts = facts,
+        userSettings = userSettings,
+        trigger = "context:mobility",
+        snapshotRef = "snapshot://task/seoul/v12",
+    )
+
+    private val walking = ContextFactView("cf-91", "mobility", "walking", 0.86)
+
+    @Test
+    fun watchWhileWalkingProducesSummaryGlanceWithSingleAction() {
+        val outcome = planner.plan(defaultTable(), request("watch", facts = listOf(walking)))
+
+        val planned = assertIs<PlanOutcome.Planned>(outcome)
+        val plan = planned.plan
+        assertEquals(Verdict.ALLOW, plan.verdict)
+        assertEquals("device:watch.a", plan.target)
+        assertEquals(listOf("cf-91"), plan.contextFactIds)
+
+        val patterns = plan.components.map { it.pattern }
+        assertEquals(listOf("GlanceCapsule", "SemanticAction"), patterns, "워치는 요약 + 1차 행동 하나")
+        assertEquals(Density.SUMMARY, plan.components.first().density)
+        assertEquals("act.select", plan.components[1].actionId)
+        assertEquals("snapshot://task/seoul/v12", plan.revertToken)
+        assertTrue(plan.explanation.isNotBlank())
+    }
+
+    @Test
+    fun layoutLockWhileWalkingBlocksBecauseDensityChangeIsDenied() {
+        // 걷기 → summary 상한 → densityChange 필요 → 접근성 잠금이 차단 → 후보 소진
+        val outcome = planner.plan(
+            defaultTable(),
+            request(
+                "foldable",
+                facts = listOf(ContextFactView("cf-92", "mobility", "walking", 0.9)),
+                userSettings = mapOf("layoutStabilityLock" to true),
+            )
+        )
+
+        val blocked = assertIs<PlanOutcome.Blocked>(outcome)
+        assertEquals("acc.layout-stability#deny", blocked.deniedBy["densityChange"])
+        assertTrue(blocked.explanations.any { "레이아웃 고정" in it })
+    }
+
+    @Test
+    fun layoutLockWithoutWalkingKeepsPreferredDensity() {
+        // 정지 상태: 선호 밀도(standard) 후보는 densityChange가 없으므로 잠금과 충돌하지 않는다
+        val outcome = planner.plan(
+            defaultTable(),
+            request("foldable", userSettings = mapOf("layoutStabilityLock" to true))
+        )
+
+        val planned = assertIs<PlanOutcome.Planned>(outcome)
+        assertEquals(Verdict.ALLOW, planned.plan.verdict)
+        assertEquals(Density.STANDARD, planned.plan.components.first().density)
+    }
+
+    @Test
+    fun personalContentOnPublicDisplayIsBlocked() {
+        val outcome = planner.plan(defaultTable(), request("publicDisplay"))
+
+        val blocked = assertIs<PlanOutcome.Blocked>(outcome)
+        assertEquals("privacy.public-display", blocked.deniedBy["exposePersonal"])
+    }
+
+    @Test
+    fun highRiskTaskYieldsRequireConfirmationPlan() {
+        val outcome = planner.plan(defaultTable(), request("foldable", taskRisk = "high"))
+
+        val planned = assertIs<PlanOutcome.Planned>(outcome)
+        assertEquals(Verdict.REQUIRE_CONFIRMATION, planned.plan.verdict, "Propose 경로로 사용자 승인 대기")
+        assertEquals(Density.STANDARD, planned.plan.components.first().density, "확인 후보 중 선호 밀도 우선")
+    }
+
+    @Test
+    fun foldableAllowsUpToThreeActions() {
+        val outcome = planner.plan(defaultTable(), request("foldable"))
+        val plan = assertIs<PlanOutcome.Planned>(outcome).plan
+        val actions = plan.components.filter { it.pattern == "SemanticAction" }
+        assertEquals(3, actions.size)
+        assertEquals(listOf("act.select", "act.expand", "act.save"), actions.map { it.actionId })
+    }
+}

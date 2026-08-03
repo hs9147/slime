@@ -1,0 +1,91 @@
+package slime.core.plan
+
+import slime.core.policy.Verdict
+
+/** contracts/ui-intent-proposal.schema.json의 도메인 표현 (Planner 입력). */
+data class IntentProposal(
+    val proposalId: String,
+    val taskId: String,
+    val agentId: String,
+    val trustTier: String,
+    val components: List<ProposalComponent>,
+    val preferredDensity: Density = Density.STANDARD,
+    val mustShow: List<String> = emptyList(),
+    val mustNotExpose: List<String> = emptyList(),
+    val requiresConfirmation: Boolean = false,
+    val confidence: Double,
+    val expiresAt: String,
+)
+
+data class ProposalComponent(
+    val role: String,
+    val contentRef: String,
+    val actions: List<String> = emptyList(),
+    val risk: String = "low",
+    val privacy: String = "personal",
+)
+
+enum class Density(val wire: String) {
+    SUMMARY("summary"), STANDARD("standard"), DETAIL("detail");
+}
+
+/** 계획 대상 디바이스의 최소 뷰. Capability Registry의 M2 축약형. */
+data class DeviceView(val deviceRef: String, val surface: String)
+
+data class ContextFactView(
+    val factId: String,
+    val kind: String,
+    val value: Any?,
+    val confidence: Double,
+)
+
+data class PlanRequest(
+    val taskId: String,
+    val stateVersion: Long,
+    val taskRisk: String,
+    val proposal: IntentProposal,
+    val target: DeviceView,
+    val facts: List<ContextFactView> = emptyList(),
+    val userSettings: Map<String, Any?> = emptyMap(),
+    val emergencyActive: Boolean = false,
+    val trigger: String,
+    val snapshotRef: String,
+)
+
+/** contracts/ui-plan.schema.json의 도메인 표현 (Planner 출력). */
+data class UiPlan(
+    val planId: String,
+    val taskId: String,
+    val stateVersion: Long,
+    val contextFactIds: List<String>,
+    val target: String,
+    val components: List<PlanComponent>,
+    val trigger: String,
+    val explanation: String,
+    val revertToken: String,
+    val minHoldMs: Int,
+    val gateVersion: String,
+    val verdict: Verdict,
+    val auditRef: String,
+)
+
+data class PlanComponent(
+    val componentId: String,
+    val pattern: String,
+    val density: Density? = null,
+    val implementation: String? = null,
+    val actionId: String? = null,
+    val risk: String? = null,
+)
+
+sealed class PlanOutcome {
+    /** 렌더러로 전달 가능한 계획. verdict는 ALLOW(즉시 적용) 또는 REQUIRE_CONFIRMATION(Propose 경로). */
+    data class Planned(val plan: UiPlan) : PlanOutcome()
+
+    /** 모든 후보가 차단됨 — 기존 UI 유지 (상태 머신의 Blocked). deny 전체가 감사 대상. */
+    data class Blocked(
+        val gateVersion: String,
+        val deniedBy: Map<String, String?>,
+        val explanations: List<String>,
+    ) : PlanOutcome()
+}

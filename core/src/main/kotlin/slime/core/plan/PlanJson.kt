@@ -1,0 +1,51 @@
+package slime.core.plan
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import slime.core.policy.Verdict
+
+/** UiPlan → contracts/ui-plan.schema.json 형식 직렬화. */
+object PlanJson {
+
+    fun toJson(plan: UiPlan): JsonObject = buildJsonObject {
+        put("specVersion", "slime.ui-plan/1.0")
+        put("planId", plan.planId)
+        put("taskId", plan.taskId)
+        put("basedOn", buildJsonObject {
+            put("stateVersion", plan.stateVersion)
+            put("contextFacts", buildJsonArray {
+                plan.contextFactIds.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+            })
+        })
+        put("target", plan.target)
+        put("components", buildJsonArray {
+            plan.components.forEach { c ->
+                add(buildJsonObject {
+                    put("componentId", c.componentId)
+                    put("pattern", c.pattern)
+                    c.density?.let { put("density", it.wire) }
+                    c.implementation?.let { put("implementation", it) }
+                    c.actionId?.let { put("actionId", it) }
+                    c.risk?.let { put("risk", it) }
+                })
+            }
+        })
+        put("adaptation", buildJsonObject {
+            put("trigger", plan.trigger)
+            put("explanation", plan.explanation)
+            put("revertToken", plan.revertToken)
+            put("minHoldMs", plan.minHoldMs)
+        })
+        put("policyDecision", buildJsonObject {
+            put("gateVersion", plan.gateVersion)
+            put("verdict", when (plan.verdict) {
+                Verdict.ALLOW -> "allow"
+                Verdict.REQUIRE_CONFIRMATION -> "requireConfirmation"
+                Verdict.DENY -> error("deny된 Plan은 직렬화 대상이 아니다")
+            })
+            put("auditRef", plan.auditRef)
+        })
+    }
+}
