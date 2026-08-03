@@ -1,0 +1,222 @@
+package slime.hub.dev
+
+import io.ktor.server.application.install
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.http.content.staticFiles
+import io.ktor.server.netty.Netty
+import io.ktor.server.routing.routing
+import io.ktor.server.websocket.WebSockets
+import io.ktor.server.websocket.webSocket
+import io.ktor.websocket.Frame
+import io.ktor.websocket.readText
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import slime.core.bus.Envelope
+import slime.core.channel.EnvelopeCodec
+import slime.core.continuity.Clock
+import slime.core.continuity.ContinuityManager
+import slime.core.continuity.Grant
+import slime.core.continuity.PrepareResult
+import slime.core.plan.ContextFactView
+import slime.core.plan.Density
+import slime.core.plan.DeviceView
+import slime.core.plan.IntentProposal
+import slime.core.plan.PlanJson
+import slime.core.plan.PlanOutcome
+import slime.core.plan.PlanRequest
+import slime.core.plan.ProposalComponent
+import slime.core.plan.VariantPlanner
+import slime.core.policy.PolicyCompiler
+import slime.core.policy.PolicyEngine
+import java.io.File
+
+/**
+ * 개발용 Hub 하네스.
+ *
+ * 웹 렌더러가 실제 채널(WebSocket)로 Hub에 붙는 것을 확인하기 위한 최소 서버다.
+ * 계획 수립은 Hub에서만 일어나고, 렌더러는 승인된 UIPlan을 수신해 그리기만 한다
+ * (아키텍처 §3 데이터 흐름). 프로덕션 Hub(hub-android)의 대역이며 인증·영속화는 없다.
+ *
+ * 실행: ./gradlew :hub-dev:run  (기본 포트 8080, -Dslime.port=로 변경)
+ */
+private const val WEB_DEVICE = "device:web.a"
+private const val PHONE_DEVICE = "device:phone.b"
+private const val TASK_ID = "trip.plan.seoul"
+
+private val policy = PolicyCompiler.compile(
+    checkNotNull(object {}.javaClass.getResourceAsStream("/policy.yaml")) {
+        "policy.yaml이 클래스패스에 없습니다"
+    }.readBytes().decodeToString()
+).table
+
+private val planner = VariantPlanner(PolicyEngine())
+
+/** 연결 하나의 데모 상태. 프로덕션에서는 Context Graph·User Settings가 대신한다. */
+private class Session {
+    val continuity = ContinuityManager(Clock { System.currentTimeMillis() })
+    var walking = false
+    var highRisk = false
+    var layoutLock = false
+    var confirmed = false
+    var previousPlanId = "initial"
+    var previousPlan: JsonObject? = null
+    var currentPlan: JsonObject? = null
+    var outSeq = 0
+
+    init {
+        continuity.issue(TASK_ID, WEB_DEVICE, stateVersion = 12)
+    }
+
+    fun nextId(prefix: String) = "$prefix-${++outSeq}"
+
+    fun webGrant(): Grant = continuity.grantOf(TASK_ID, WEB_DEVICE)
+
+    /** 다른 기기가 작업을 가져간 상황을 실제 인계로 재현한다. */
+    fun setObserving(observing: Boolean) {
+        val holder = if (continuity.grantOf(TASK_ID, WEB_DEVICE) == Grant.INTERACTIVE) WEB_DEVICE else PHONE_DEVICE
+        val target = if (observing) PHONE_DEVICE else WEB_DEVICE
+        if (holder == target) return
+        continuity.handoff(TASK_ID, target, reason = "demoToggle") {
+            PrepareResult.Committed(12, "snapshot://task/$TASK_ID/v12")
+        }
+    }
+}
+
+private fun proposal() = IntentProposal(
+    proposalId = "demo-web",
+    taskId = TASK_ID,
+    agentId = "mentor.travel",
+    trustTier = "domain",
+    components = listOf(
+        ProposalComponent(
+            role = "optionComparison",
+            contentRef = "artifact://travel/options/7",
+            actions = listOf("select", "expand", "save"),
+            risk = "low",
+            privacy = "personal",
+        )
+    ),
+    preferredDensity = Density.STANDARD,
+    confidence = 0.91,
+    expiresAt = "2026-12-31T00:00:00+09:00",
+)
+
+private fun Session.planNow(): PlanOutcome = planner.plan(
+    policy,
+    PlanRequest(
+        taskId = TASK_ID,
+        stateVersion = 12,
+        taskRisk = if (highRisk) "high" else "low",
+        proposal = proposal(),
+        target = DeviceView(WEB_DEVICE, "web"),
+        facts = if (walking) listOf(ContextFactView("cf-demo", "mobility", "walking", 0.86)) else emptyList(),
+        userSettings = mapOf("layoutStabilityLock" to layoutLock),
+        trigger = if (walking) "context:mobility" else "demo:init",
+        snapshotRef = "snapshot://plan/$previousPlanId",
+    )
+)
+
+fun main() {
+    val port = System.getProperty("slime.port")?.toIntOrNull() ?: 8080
+    val webDist = System.getProperty("slime.webdist")
+        ?: "renderer-web/build/dist/js/productionExecutable"
+
+    embeddedServer(Netty, port = port) {
+        install(WebSockets)
+        routing {
+            webSocket("/channel") {
+                val session = Session()
+                suspend fun push(envelope: Envelope) = send(Frame.Text(EnvelopeCodec.encode(envelope)))
+
+                // 렌더 컨텍스트(grant·승인 상태)는 항상 계획보다 먼저 보낸다 —
+                // 렌더러가 최신 컨텍스트로 계획을 그리도록 순서를 고정한다.
+                suspend fun pushRenderContext() = push(
+                    Envelope(
+                        id = session.nextId("ctx"),
+                        type = "slime.render.context",
+                        source = "hub.continuity",
+                        taskId = TASK_ID,
+                        data = buildJsonObject {
+                            put("grant", JsonPrimitive(session.webGrant().name.lowercase()))
+                            put("confirmed", JsonPrimitive(session.confirmed))
+                        },
+                    )
+                )
+
+                suspend fun pushPlan() {
+                    when (val outcome = session.planNow()) {
+                        is PlanOutcome.Planned -> {
+                            val json = PlanJson.toJson(outcome.plan)
+                            session.previousPlan = session.currentPlan
+                            session.currentPlan = json
+                            session.previousPlanId = outcome.plan.planId
+                            push(
+                                Envelope(
+                                    id = session.nextId("plan"),
+                                    type = "slime.ui-plan",
+                                    source = "hub.variant-planner",
+                                    taskId = TASK_ID,
+                                    stateVersion = outcome.plan.stateVersion,
+                                    data = json,
+                                )
+                            )
+                        }
+                        is PlanOutcome.Blocked -> push(
+                            Envelope(
+                                id = session.nextId("blocked"),
+                                type = "slime.ui-blocked",
+                                source = "hub.policy-gate",
+                                taskId = TASK_ID,
+                                data = buildJsonObject {
+                                    put("explanations", JsonPrimitive(outcome.explanations.joinToString(" / ")))
+                                },
+                            )
+                        )
+                    }
+                }
+
+                pushRenderContext()
+                pushPlan()
+
+                for (frame in incoming) {
+                    if (frame !is Frame.Text) continue
+                    val envelope = runCatching { EnvelopeCodec.decode(frame.readText()) }.getOrNull()
+                        ?: continue
+                    val data = envelope.data as? JsonObject
+                    when (envelope.type) {
+                        "slime.context.fact" -> {
+                            session.walking = data?.bool("walking") ?: session.walking
+                            session.confirmed = false
+                        }
+                        "slime.user.setting" -> {
+                            data?.bool("highRisk")?.let { session.highRisk = it; session.confirmed = false }
+                            data?.bool("layoutLock")?.let { session.layoutLock = it }
+                            data?.bool("observing")?.let { session.setObserving(it) }
+                        }
+                        "slime.user.override" -> when (data?.str("action")) {
+                            "confirm" -> session.confirmed = true
+                            "takeover" -> session.setObserving(false)
+                            "undo" -> {
+                                session.walking = false
+                                session.confirmed = false
+                            }
+                        }
+                        else -> continue
+                    }
+                    pushRenderContext()
+                    pushPlan()
+                }
+            }
+            staticFiles("/", File(webDist))
+        }
+    }.start(wait = true)
+}
+
+private fun JsonObject.bool(key: String): Boolean? =
+    runCatching { this[key]?.jsonPrimitive?.content?.toBooleanStrictOrNull() }.getOrNull()
+
+private fun JsonObject.str(key: String): String? =
+    runCatching { this[key]?.jsonPrimitive?.content }.getOrNull()

@@ -53,12 +53,17 @@
   .plan-rejected { background: #fdecec; border: 1px solid #e5b5b1; border-radius: 8px;
     padding: 12px 14px; font-size: 13px; }
   .plan-rejected ul { margin: 6px 0 0; padding-left: 18px; }
+
+  #conn { padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .conn-open { background: #2f7a4d; color: #fff; }
+  .conn-connecting { background: #b8862b; color: #fff; }
+  .conn-closed { background: #93332d; color: #fff; }
 </style>
 </head>
 <body>
 <header>
   <h1>SLIME 웹 렌더러 데모 — device:web.a (surface: web)</h1>
-  <p>Hub(플래너·정책 게이트)를 페이지 안에서 시뮬레이션. core는 Kotlin/JS로 브라우저에서 실행 중.</p>
+  <p>WebSocket 채널로 Hub에 연결 · 계획 수립은 Hub, 렌더링만 브라우저 — <span id="conn" class="conn-closed">연결 중…</span></p>
 </header>
 <div class="layout">
   <div id="controls" class="panel">

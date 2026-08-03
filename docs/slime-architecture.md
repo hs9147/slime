@@ -303,7 +303,8 @@ slime/
 ├── renderer-foldable/    # Compose 렌더러
 ├── renderer-wear/        # Wear Compose 렌더러
 ├── renderer-glasses/     # M4+ 스텁
-├── renderer-web/         # Kotlin/JS 렌더러 (ADR-7: 1차는 검토·관찰 표면)
+├── renderer-web/         # Kotlin/JS 렌더러 + WebSocket 채널 어댑터
+├── hub-dev/              # 개발용 Hub 하네스 (Ktor WebSocket) — hub-android의 대역
 ├── agents/               # 에이전트 SDK + 샘플 Domain Agent (일정·메시지)
 ├── testkit/              # 시나리오 시뮬레이터 (센서 리플레이, 접근성 회귀, 정책 골든 테스트)
 └── docs/
@@ -330,5 +331,5 @@ CI 게이트: (1) 계약 스키마 하위 호환 검사, (2) 정책 골든 테�
 | ADR-3 | 스냅샷 보존 기간·용량 정책 | M2 | 저장 공간 vs 복귀 가능성 |
 | ADR-4 | 에이전트 trustTier별 버스 구독 범위 세분화 | M2 | ContextFact sensitivity와 교차 설계 |
 | ADR-5 | 오버라이드율·과차단율의 목표 임계값 | 파일럿 후 | 검토 의견 §3 — 측정 후 설정 |
-| ADR-6 | 디바이스↔Hub 전송: WebSocket 단일화 vs 플랫폼별 어댑터 유지 | 웹 렌더러 착수 전 | 봉투가 CloudEvents JSON이라 교체 비용은 어댑터 계층에 한정 |
+| ADR-6 | 디바이스↔Hub 전송: WebSocket 단일화 vs 플랫폼별 어댑터 유지 | Android 렌더러 착수 전 | 공통 기반(`EnvelopeChannel` + `EnvelopeCodec`)은 구현 완료 — 두 선택지가 공유하므로 결정을 미뤄도 상위 코드는 불변. 웹은 WebSocket 어댑터로 동작 중 |
 | ADR-7 | 웹 표면의 역할 제한: observe 전용 vs interactive 허용(웹의 리스 보유 여부) | 웹 렌더러 착수 전 | 브라우저 백그라운드 탭은 하트비트 유지 불가 |

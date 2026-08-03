@@ -1,0 +1,25 @@
+# 개발용 Hub의 정책 소스. 컴파일된 테이블만 평가기로 넘어간다 (아키텍처 §5.1).
+gateVersion: pol-hub-dev
+
+rules:
+  - id: acc.layout-stability
+    tier: accessibility
+    when:
+      userSetting.layoutStabilityLock: true
+    deny: [reposition, densityChange]
+    allow: [contentUpdate]
+    explanation: "레이아웃 고정 설정이 켜져 있습니다"
+
+  - id: integrity.high-risk-confirm
+    tier: taskIntegrity
+    when:
+      risk: high
+    requireConfirmation: ["*"]
+    explanation: "고위험 작업의 변경은 확인이 필요합니다"
+
+  - id: privacy.public-display
+    tier: privacy
+    when:
+      surface: publicDisplay
+    deny: [exposePersonal]
+    explanation: "공용 화면에는 개인 정보를 표시하지 않습니다"

@@ -1,21 +1,5 @@
 package slime.core.bus
 
-import kotlinx.serialization.json.JsonElement
-
-/**
- * CloudEvents 형태의 이벤트 봉투 (아키텍처 §3.2).
- * id는 멱등키 — 동일 id 재발행은 전달되지 않는다.
- */
-data class Envelope(
-    val id: String,
-    val type: String,
-    val source: String,
-    val time: String? = null,
-    val taskId: String? = null,
-    val stateVersion: Long? = null,
-    val data: JsonElement? = null,
-)
-
 fun interface EventHandler {
     fun handle(event: Envelope)
 }
