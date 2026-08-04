@@ -259,7 +259,43 @@ class ChannelProtocolTest {
 
         val watchPlan = plans.last().obj()
         val patterns = watchPlan["components"]!!.jsonArray.map { it.jsonObject.str("pattern") }
-        assertEquals(listOf("GlanceCapsule"), patterns, "알림 면에는 누를 수 없는 행동을 싣지 않는다")
+        // 두 에이전트가 제안해도 손목에는 한 장만 오고, 나머지는 넘겼다고 알린다
+        assertEquals(listOf("GlanceCapsule", "DeviceHandoff"), patterns)
+        assertTrue(
+            patterns.none { it == "SemanticAction" },
+            "알림 면에는 누를 수 없는 행동을 싣지 않는다",
+        )
+    }
+
+    @Test
+    fun twoAgentsContributeToOneScreen() = hubTest {
+        val (_, plan) = expectContextThenPlan()
+
+        val roles = plan.obj()["components"]!!.jsonArray
+            .map { it.jsonObject }
+            .filter { it.str("pattern") in setOf("Detail", "List", "GlanceCapsule", "PrivacyVeil") }
+            .map { it.str("componentId") }
+        assertEquals(
+            listOf("optionComparison", "weatherNote"),
+            roles,
+            "여행 에이전트와 날씨 에이전트의 조각이 한 화면에 함께 온다",
+        )
+    }
+
+    @Test
+    fun aPublicNoteStaysVisibleWhilePersonalContentIsVeiled() = hubTest {
+        expectContextThenPlan()
+
+        sendEnvelope("slime.context.fact", buildJsonObject {
+            put("bystander", JsonPrimitive(true))
+        }, id = "c1")
+        val (_, plan) = expectContextThenPlan()
+
+        val byRole = plan.obj()["components"]!!.jsonArray
+            .map { it.jsonObject }
+            .associate { it.str("componentId") to it.str("pattern") }
+        assertEquals("PrivacyVeil", byRole["optionComparison"], "개인 일정은 가린다")
+        assertEquals("Detail", byRole["weatherNote"], "공개 정보까지 가리지는 않는다")
     }
 
     @Test

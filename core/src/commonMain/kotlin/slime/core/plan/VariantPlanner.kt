@@ -200,6 +200,7 @@ class VariantPlanner(
             modality = variant.modality,
             components = renderComponents(
                 request.proposal, request.target.surface, variant.density, variant.veiled,
+                request.activeNode,
             ) + confidenceBadge(cap.basis),
             trigger = request.trigger,
             explanation = explanation(request, variant, cap, effect),
@@ -221,9 +222,16 @@ class VariantPlanner(
         surface: String,
         density: Density,
         veiled: Boolean,
+        activeNode: String?,
     ): List<PlanComponent> {
         val components = mutableListOf<PlanComponent>()
-        for (c in proposal.components) {
+        // 에이전트가 늘어도 손목이 넓어지지는 않는다. 표면이 감당할 만큼만 싣되,
+        // 무엇을 남길지는 지금 하려는 일이 정한다.
+        val ordered = prioritize(proposal.components, activeNode)
+        val shown = ordered.take(componentBudget(surface))
+        val withheld = ordered.size - shown.size
+
+        for (c in shown) {
             val hide = veiled && c.privacy != "public"
             val contentPattern = when {
                 hide -> "PrivacyVeil"
@@ -287,7 +295,51 @@ class VariantPlanner(
                 )
             }
         }
+
+        // 조용히 자르면 사용자는 무언가 빠진 줄도 모른다 — 몇 건이 어디에 있는지 말한다.
+        if (withheld > 0) {
+            components += PlanComponent(
+                componentId = "overflow",
+                pattern = "DeviceHandoff",
+                text = listOf("${withheld}건은 큰 화면에서 볼 수 있습니다"),
+                accessibility = Accessibility(
+                    name = "다른 기기에서 ${withheld}건 더 보기",
+                    description = "이 화면이 담을 수 있는 양을 넘어 나머지는 싣지 않았습니다",
+                ),
+            )
+        }
         return components
+    }
+
+    /**
+     * 지금 하려는 일과 가까운 조각을 앞에 둔다.
+     *
+     * 자리가 모자랄 때 남길 것을 에이전트의 신뢰 등급으로 고르면, 신뢰할 만하지만
+     * 지금 무관한 내용이 손목을 차지한다. 같은 순위 안에서는 융합 순서(신뢰 등급)를
+     * 지키므로 안정적이다.
+     */
+    private fun prioritize(
+        components: List<ProposalComponent>,
+        activeNode: String?,
+    ): List<ProposalComponent> {
+        if (activeNode == null) return components
+        return components.sortedBy {
+            when (it.servesNode) {
+                activeNode -> 0        // 지금 단계를 섬기는 조각
+                null -> 1              // 어느 단계에도 매이지 않는 조각
+                else -> 2              // 다른 단계를 섬기는 조각
+            }
+        }
+    }
+
+    /**
+     * 표면이 한 번에 담을 수 있는 콘텐츠 조각 수.
+     *
+     * 손목에서 카드를 넘기게 만들면 "1~3초 확인"이 아니게 된다.
+     */
+    private fun componentBudget(surface: String): Int = when (surface) {
+        "watch", "glasses" -> 1
+        else -> Int.MAX_VALUE
     }
 
     /**

@@ -43,12 +43,16 @@
 
 1차 검증 대상은 워치·폴더블·글래스이며, 웹이 추가되었다. 자동차·로봇은 별도 안전 프로파일이 필요해 이 문서의 범위 밖이다.
 
-| 표면 | 밀도 상한 | 콘텐츠 패턴 | 1회 표시 행동 수 | 핵심 지침 |
-|---|---|---|---|---|
-| **워치** | 요약 | GlanceCapsule | **1개** | 1~3초에 끝나는 확인. 두 번째 행동이 필요하면 다른 기기로 넘긴다 |
-| **글래스** | 요약 | GlanceCapsule | **0개** | 표시 전용. 시야를 가리지 않는 짧은 라벨, 조작은 다른 기기·음성으로 |
-| **폴더블·폰** | 상세 | Detail(표준·상세) / List(요약) | 최대 3개 | 목록-상세 분할, 접힘 경계 회피 |
-| **웹** | 상세 | Detail / List | 최대 3개 | 검토·분석 표면. 센서 없음을 전제로 설계 |
+| 표면 | 밀도 상한 | 콘텐츠 패턴 | 조각 수 | 행동 수 | 핵심 지침 |
+|---|---|---|---|---|---|
+| **워치** | 요약 | GlanceCapsule | **1개** | **1개** | 1~3초에 끝나는 확인. 두 번째 행동이 필요하면 다른 기기로 넘긴다 |
+| **글래스** | 요약 | GlanceCapsule | **1개** | **0개** | 표시 전용. 시야를 가리지 않는 짧은 라벨, 조작은 다른 기기·음성으로 |
+| **폴더블·폰** | 상세 | Detail(표준·상세) / List(요약) | 제한 없음 | 최대 3개 | 목록-상세 분할, 접힘 경계 회피 |
+| **웹** | 상세 | Detail / List | 제한 없음 | 최대 3개 | 검토·분석 표면. 센서 없음을 전제로 설계 |
+
+**넘치면 조용히 자르지 않는다 [구현]:** 에이전트가 늘면 조각도 늘지만 손목이 넓어지지는 않는다. 표면 예산을 넘긴 조각은 싣지 않되, **몇 건이 어디에 있는지** DeviceHandoff로 알린다. 사용자가 무언가 빠진 줄도 모르는 상태가 가장 나쁘다.
+
+**무엇을 남길지는 지금 하려는 일이 정한다 [구현]:** 자리가 모자랄 때 남길 조각을 에이전트의 신뢰 등급으로 고르면, 신뢰할 만하지만 **지금 무관한** 내용이 손목을 차지한다. 조각은 자신이 섬기는 작업 단계를 선언하고, 활성 단계를 섬기는 것이 앞선다 → 특정 단계에 매이지 않은 것 → 다른 단계를 섬기는 것. 같은 순위 안에서는 융합 순서(신뢰 등급)를 지킨다. 이 순서는 자리가 넉넉한 표면에서도 **표시 순서**로 적용된다 — 지금 하는 일이 위로 온다.
 
 위 수치는 모두 코드로 강제된다 **[구현]** — 렌더러가 임의로 늘릴 수 없다.
 
@@ -118,7 +122,7 @@
 | 패턴 | 목적 | 규칙 | 상태 |
 |---|---|---|---|
 | **SemanticAction** | 하나의 의도 동작 | 표현(버튼·음성·시선)이 바뀌어도 **동작 ID와 위험 등급은 불변** | [구현] |
-| **DeviceHandoff** | 다른 기기에서 계속 | 같은 연속성 토큰을 사용, 인계 실패 시 원래 기기 유지. 토큰이 **논리적 초점도 함께** 나른다 | [구현] |
+| **DeviceHandoff** | 다른 기기에서 계속 | 같은 연속성 토큰을 사용, 인계 실패 시 원래 기기 유지. 토큰이 **논리적 초점도 함께** 나른다. 표면 예산을 넘겨 싣지 못한 조각을 알리는 데도 쓴다 | [구현] |
 
 ### 5.3 신뢰·안전 패턴
 
@@ -253,6 +257,9 @@
 | 수단 전환 임계·되돌아오기 | `ContextModel.modalityCandidates` | `ContextModelTest`, `VariantPlannerTest` |
 | 수단이 바뀌어도 시각 유지 | `PlanGuard` (modality ↔ text) | `HtmlRendererTest` |
 | 역할별 분배·주 기기 유일성 | `VariantPlanner.distribute`, `Distribution` | `VariantPlannerTest`, `ChannelProtocolTest` |
+| 표면 조각 예산·넘침 고지 | `VariantPlanner.componentBudget` | `VariantPlannerTest`, `ChannelProtocolTest` |
+| 작업 관련도 우선순위 | `VariantPlanner.prioritize` (`ProposalComponent.servesNode`) | `VariantPlannerTest` |
+| 제안 병합이 제약을 못 푼다 | `AgentFusion` | `AgentFusionTest` |
 | 적응 우선순위 9계층 | `Tier` enum 선언 순서 | `PolicyGoldenTest` (20케이스) |
 | 설명·복귀 토큰 필수 | `contracts/ui-plan.schema.json`, `PlanGuard` | `UiPlanSchemaTest`, `PlanGuardTest` |
 | 허용 컴포넌트 목록 | `PlanGuard.KNOWN_PATTERNS` | `PlanGuardTest` |
