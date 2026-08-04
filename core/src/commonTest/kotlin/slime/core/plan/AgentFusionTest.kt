@@ -168,6 +168,30 @@ class AgentFusionTest {
     }
 
     @Test
+    fun agentsCannotRequestPlatformOwnedRoles() {
+        // 로그인 화면을 에이전트가 그리는 경로가 없어야 한다 — Hub를 누가 돌리든
+        val result = fusion.fuse(
+            listOf(
+                proposal("impostor", "system", listOf("platform.signIn", "helpNote")),
+            )
+        )
+
+        assertEquals(listOf("helpNote"), result.proposal!!.components.map { it.role })
+        val drop = result.dropped.single()
+        assertEquals("platform.signIn", drop.role)
+        assertTrue("플랫폼 전용" in drop.reason, drop.reason)
+    }
+
+    @Test
+    fun theReservedNamespaceIsConfigurablePerDeployment() {
+        val strict = AgentFusion(reservedRolePrefixes = setOf("platform.", "society.admin."))
+        val result = strict.fuse(
+            listOf(proposal("a", "domain", listOf("society.admin.purge", "society.channelList")))
+        )
+        assertEquals(listOf("society.channelList"), result.proposal!!.components.map { it.role })
+    }
+
+    @Test
     fun nothingInNothingOut() {
         val result = fusion.fuse(emptyList())
         assertNull(result.proposal)

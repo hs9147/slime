@@ -10,7 +10,16 @@ package slime.core.plan
  *
  * 만료 판정은 여기서 하지 않는다 — 시계를 가진 Hub가 만료된 제안을 걸러 넘긴다.
  */
-class AgentFusion {
+class AgentFusion(
+    /**
+     * 에이전트가 요청할 수 없는 역할의 접두.
+     *
+     * 로그인·계정처럼 플랫폼이 소유하는 표면은 제안 경로로 들어오면 안 된다.
+     * Hub 구현이 누구의 것이든(외부 조직이 core를 라이브러리로 안고 Hub를 돌려도)
+     * 이 검사를 지나가도록 core에 둔다.
+     */
+    private val reservedRolePrefixes: Set<String> = setOf("platform."),
+) {
 
     data class Contribution(val agentId: String, val roles: List<String>)
 
@@ -49,6 +58,14 @@ class AgentFusion {
             modalities = narrowed
 
             for (component in proposal.components) {
+                val reserved = reservedRolePrefixes.firstOrNull { component.role.startsWith(it) }
+                if (reserved != null) {
+                    dropped += Dropped(
+                        proposal.agentId, component.role,
+                        "'$reserved' 역할은 플랫폼 전용 — 제안으로 요청할 수 없다",
+                    )
+                    continue
+                }
                 val holder = takenRoles[component.role]
                 if (holder != null) {
                     dropped += Dropped(

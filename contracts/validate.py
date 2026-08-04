@@ -88,6 +88,33 @@ def main():
             else:
                 print(f"ok   negative {schema_name} -{field}")
 
+    # 4. 조건부 규칙: 고위험은 이름 접두가 아니라 riskClass로도 강제되어야 한다
+    #    (네임스페이스 접두를 쓰는 소비자가 이름 규약을 못 쓰기 때문)
+    sc_validator = Draft202012Validator(
+        schemas["semantic-component.schema.json"], registry=registry, format_checker=FormatChecker()
+    )
+    base_component = json.loads((ROOT / "examples" / "semantic-component.example.json").read_text())
+    conditional_cases = [
+        ({"semanticRole": "society.settlementConfirm", "riskClass": "high",
+          "adaptationCeiling": "generative"}, False,
+         "riskClass=high인데 generative가 통과됨"),
+        ({"semanticRole": "society.settlementConfirm", "riskClass": "high",
+          "adaptationCeiling": "fixed"}, True,
+         "네임스페이스 역할 + riskClass=high + fixed가 거부됨"),
+        ({"semanticRole": "society.channelList", "riskClass": "low",
+          "adaptationCeiling": "fluid"}, True,
+         "저위험 컴포넌트의 fluid가 거부됨"),
+    ]
+    for overrides, should_pass, message in conditional_cases:
+        instance = {**base_component, **overrides}
+        passed = sc_validator.is_valid(instance)
+        label = f"{overrides['semanticRole']}/{overrides['adaptationCeiling']}"
+        if passed != should_pass:
+            failures.append(f"semantic-component: {message}")
+            print(f"FAIL conditional {label}")
+        else:
+            print(f"ok   conditional {label}")
+
     if failures:
         print(f"\n{len(failures)}건 실패:", file=sys.stderr)
         for f in failures:
