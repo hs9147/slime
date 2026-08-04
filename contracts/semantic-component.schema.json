@@ -11,6 +11,10 @@
     },
     "componentId": { "type": "string", "minLength": 1 },
     "semanticRole": { "type": "string", "minLength": 1 },
+    "riskClass": {
+      "$ref": "common.schema.json#/$defs/riskLevel",
+      "description": "위험 등급. high면 adaptationCeiling이 adaptive 이하로 강제된다. 이름 접두(^highRisk)와 달리 네임스페이스와 공존한다."
+    },
     "intent": { "type": "string" },
     "content": { "type": "object" },
     "requiredStates": {
@@ -62,7 +66,19 @@
   "additionalProperties": false,
   "allOf": [
     {
-      "description": "고위험 컴포넌트는 생성형 재구성 금지: risk 개념은 semanticRole 규약으로 표현되므로, highRisk* 역할은 adaptationCeiling이 adaptive 이하여야 한다.",
+      "description": "고위험 컴포넌트는 생성형 재구성 금지. riskClass로 선언한다 — 이름 규약과 달리 네임스페이스 접두(society.* 등)와 충돌하지 않는다.",
+      "if": {
+        "properties": { "riskClass": { "const": "high" } },
+        "required": ["riskClass"]
+      },
+      "then": {
+        "properties": {
+          "adaptationCeiling": { "enum": ["fixed", "responsive", "adaptive"] }
+        }
+      }
+    },
+    {
+      "description": "이름 규약(^highRisk)도 계속 인정한다 — 기존 컴포넌트를 깨지 않기 위한 하위 호환 경로다.",
       "if": {
         "properties": { "semanticRole": { "pattern": "^highRisk" } },
         "required": ["semanticRole"]
