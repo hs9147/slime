@@ -61,6 +61,7 @@ private class Session {
     var walking = false
     /** 센서 판단이 불확실한 상황 — 신뢰도를 임계 아래로 낮춘다. */
     var uncertain = false
+    var bystander = false
     var highRisk = false
     var layoutLock = false
     var confirmed = false
@@ -121,9 +122,12 @@ private fun Session.planNow(): PlanOutcome = planner.plan(
         taskRisk = if (highRisk) "high" else "low",
         proposal = proposal(),
         target = DeviceView(WEB_DEVICE, "web"),
-        facts = if (walking) {
-            listOf(ContextFactView("cf-demo", "mobility", "walking", if (uncertain) 0.55 else 0.86))
-        } else emptyList(),
+        facts = buildList {
+            if (walking) {
+                add(ContextFactView("cf-mob", "mobility", "walking", if (uncertain) 0.55 else 0.86))
+            }
+            if (bystander) add(ContextFactView("cf-soc", "socialContext", "bystanderPresent", 0.9))
+        },
         userSettings = mapOf("layoutStabilityLock" to layoutLock),
         trigger = if (walking) "context:mobility" else "demo:init",
         snapshotRef = "snapshot://plan/$previousPlanId",
@@ -210,6 +214,7 @@ fun Application.slimeHub(webDist: String?) {
                     "slime.context.fact" -> {
                         data?.bool("walking")?.let { session.walking = it }
                         data?.bool("uncertain")?.let { session.uncertain = it }
+                        data?.bool("bystander")?.let { session.bystander = it }
                         session.confirmed = false
                     }
                     "slime.user.setting" -> {

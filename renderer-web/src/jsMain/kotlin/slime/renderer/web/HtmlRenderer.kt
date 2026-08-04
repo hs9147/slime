@@ -80,6 +80,17 @@ object HtmlRenderer {
                             """$disabledAttrs>${esc(name)}</button>"""
                     )
                 }
+                "PrivacyVeil" -> {
+                    // 내용은 가리되 무엇이 가려졌는지는 알려준다
+                    sb.append(
+                        """<section class="pattern-privacyveil" role="region" """ +
+                            """aria-label="${esc(name)} — ${esc(describedBy ?: "내용 가림")}" """ +
+                            """data-component-id="${esc(id)}">""" +
+                            """<h3>${esc(name)}</h3>""" +
+                            """<p class="veil-note">${esc(describedBy ?: "내용을 가렸습니다")}</p>""" +
+                            """<p class="veil-mask" aria-hidden="true">••••••••••</p></section>"""
+                    )
+                }
                 "ConfidenceBadge" -> {
                     // 추정을 사실처럼 보여주지 않는다 (약속 5)
                     val percent = c["confidence"]?.jsonPrimitive?.content

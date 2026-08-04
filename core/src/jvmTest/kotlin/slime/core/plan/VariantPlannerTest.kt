@@ -107,11 +107,48 @@ class VariantPlannerTest {
     }
 
     @Test
-    fun personalContentOnPublicDisplayIsBlocked() {
-        val outcome = planner.plan(defaultTable(), request("publicDisplay"))
+    fun personalContentOnPublicDisplayIsVeiledNotAbandoned() {
+        // 전부 포기하는 대신 가리고 보여준다 — 다만 공용 화면에서는 원문 보기를 제공하지 않는다
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("publicDisplay"))
+        ).plan
 
-        val blocked = assertIs<PlanOutcome.Blocked>(outcome)
-        assertEquals("privacy.public-display", blocked.deniedBy["exposePersonal"])
+        assertEquals("PrivacyVeil", plan.components.first().pattern)
+        assertEquals("공용 화면이라 개인 내용을 가렸습니다", plan.explanation)
+        assertTrue(
+            plan.components.none { it.actionId == "act.reveal" },
+            "공용 화면에서는 누구나 누를 수 있으므로 원문 보기를 두지 않는다",
+        )
+    }
+
+    @Test
+    fun bystanderPresenceVeilsContentButKeepsRevealForTheOwner() {
+        val bystander = ContextFactView("cf-soc", "socialContext", "bystanderPresent", 0.9)
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable", facts = listOf(bystander)))
+        ).plan
+
+        assertEquals("PrivacyVeil", plan.components.first().pattern)
+        assertEquals("주변에 다른 사람이 있어 개인 내용을 가렸습니다", plan.explanation)
+        val reveal = plan.components.single { it.actionId == "act.reveal" }
+        assertEquals("가린 내용 보기", reveal.accessibility?.name, "본인은 원문을 확인할 수 있어야 한다")
+    }
+
+    @Test
+    fun noVeilWhenThereIsNoExposureRisk() {
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable"))
+        ).plan
+        assertTrue(plan.components.none { it.pattern == "PrivacyVeil" })
+    }
+
+    @Test
+    fun lowConfidenceBystanderDoesNotVeil() {
+        val faint = ContextFactView("cf-soc", "socialContext", "bystanderPresent", 0.4)
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable", facts = listOf(faint)))
+        ).plan
+        assertTrue(plan.components.none { it.pattern == "PrivacyVeil" })
     }
 
     @Test

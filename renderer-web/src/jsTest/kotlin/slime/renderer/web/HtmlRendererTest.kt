@@ -27,12 +27,16 @@ class HtmlRendererTest {
         label: String? = "여행 일정 후보 비교",
         actionLabels: Map<String, String> = mapOf("select" to "이 일정 선택", "save" to "저장"),
         facts: List<ContextFactView> = emptyList(),
+        denyExposure: Boolean = false,
     ): JsonObject {
+        val exposureRule = if (denyExposure) {
+            """,{"id":"privacy.bystander","tier":"privacy","when":{"fact.socialContext.value":"bystanderPresent"},"deny":["exposePersonal"],"explanation":"주변에 다른 사람이 있습니다"}"""
+        } else ""
         val table = PolicyJson.parseTable(
             """
             {"gateVersion":"pol-t","rules":[
               {"id":"integrity.high","tier":"taskIntegrity","when":{"risk":"high"},
-               "requireConfirmation":["*"],"explanation":"확인 필요"}
+               "requireConfirmation":["*"],"explanation":"확인 필요"}$exposureRule
             ]}
             """.trimIndent()
         )
@@ -144,6 +148,20 @@ class HtmlRendererTest {
         assertTrue("추정 · 신뢰도 86%" in html)
         assertTrue("""role="note"""" in html)
         assertTrue("신뢰도 86퍼센트" in html, "보조 기술에도 숫자가 전달되어야 한다")
+    }
+
+    @Test
+    fun veiledContentIsMaskedButStillIdentifiable() {
+        val veiled = plan(
+            facts = listOf(ContextFactView("cf-soc", "socialContext", "bystanderPresent", 0.9)),
+            denyExposure = true,
+        )
+        val html = HtmlRenderer.render(veiled, interactive)
+
+        assertTrue("pattern-privacyveil" in html)
+        assertTrue("여행 일정 후보 비교" in html, "무엇이 가려졌는지는 알 수 있어야 한다")
+        assertTrue("""aria-hidden="true"""" in html, "마스크 문자는 보조 기술이 읽지 않는다")
+        assertTrue("""aria-label="가린 내용 보기"""" in html, "본인은 원문을 확인할 수 있다")
     }
 
     @Test

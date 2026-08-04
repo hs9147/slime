@@ -23,7 +23,8 @@ import slime.core.policy.Verdict
  * 후보→정책 어휘 매핑 (adaptation 도출):
  * - 밀도가 선호와 다르면 densityChange
  * - detail 밀도는 longText를 함께 요청 (주행 HUD 등에서 차단 지점)
- * - 개인·제한 콘텐츠를 publicDisplay에 올리면 exposePersonal
+ * - 개인·제한 콘텐츠를 그대로 보이면 exposePersonal — 이것이 문제인 상황
+ *   (공용 화면, 주변인 존재)의 판단은 정책이 한다. 막히면 가린 변형으로 재시도한다.
  */
 class VariantPlanner(private val engine: PolicyEngine) {
 
@@ -31,37 +32,44 @@ class VariantPlanner(private val engine: PolicyEngine) {
         val cap = densityCap(request)
         val candidates = candidateDensities(request.proposal.preferredDensity, cap.density)
 
-        var confirmFallback: Pair<UiPlan, Density>? = null
+        var confirmFallback: UiPlan? = null
         val denials = linkedMapOf<String, String?>()
         val denialExplanations = mutableListOf<String>()
         var gateVersion = table.gateVersion
 
-        for (density in candidates) {
-            val adaptations = deriveAdaptations(request, density)
-            val decision = engine.evaluate(table, policyInput(request, adaptations))
-            gateVersion = decision.gateVersion
+        // 민감 콘텐츠가 있으면 "가린 변형"도 후보에 넣는다. 그대로 보여주기가 막혔을 때
+        // 전부 포기(Blocked)하는 대신 가리고 작업을 이어가게 하기 위해서다 (PrivacyVeil).
+        val veilOptions = if (hasSensitiveContent(request)) listOf(false, true) else listOf(false)
 
-            when (decision.overall) {
-                Verdict.ALLOW -> return PlanOutcome.Planned(
-                    buildPlan(request, density, cap, decision.gateVersion, Verdict.ALLOW)
-                )
-                Verdict.REQUIRE_CONFIRMATION -> {
-                    if (confirmFallback == null) {
-                        confirmFallback = buildPlan(
-                            request, density, cap, decision.gateVersion, Verdict.REQUIRE_CONFIRMATION
-                        ) to density
+        for (density in candidates) {
+            for (veiled in veilOptions) {
+                val adaptations = deriveAdaptations(request, density, veiled)
+                val decision = engine.evaluate(table, policyInput(request, adaptations))
+                gateVersion = decision.gateVersion
+
+                when (decision.overall) {
+                    Verdict.ALLOW -> return PlanOutcome.Planned(
+                        buildPlan(request, density, cap, veiled, decision.gateVersion, Verdict.ALLOW)
+                    )
+                    Verdict.REQUIRE_CONFIRMATION -> {
+                        if (confirmFallback == null) {
+                            confirmFallback = buildPlan(
+                                request, density, cap, veiled, decision.gateVersion,
+                                Verdict.REQUIRE_CONFIRMATION,
+                            )
+                        }
                     }
-                }
-                Verdict.DENY -> {
-                    decision.denied.forEach { (adaptation, d) ->
-                        if (adaptation !in denials) denials[adaptation] = d.ruleId
-                        d.explanation?.let { if (it !in denialExplanations) denialExplanations += it }
+                    Verdict.DENY -> {
+                        decision.denied.forEach { (adaptation, d) ->
+                            if (adaptation !in denials) denials[adaptation] = d.ruleId
+                            d.explanation?.let { if (it !in denialExplanations) denialExplanations += it }
+                        }
                     }
                 }
             }
         }
 
-        confirmFallback?.let { return PlanOutcome.Planned(it.first) }
+        confirmFallback?.let { return PlanOutcome.Planned(it) }
         return PlanOutcome.Blocked(gateVersion, denials, denialExplanations)
     }
 
@@ -97,12 +105,19 @@ class VariantPlanner(private val engine: PolicyEngine) {
         return (start.ordinal downTo Density.SUMMARY.ordinal).map { Density.entries[it] }
     }
 
-    private fun deriveAdaptations(request: PlanRequest, density: Density): List<String> {
+    private fun hasSensitiveContent(request: PlanRequest): Boolean =
+        request.proposal.components.any { it.privacy != "public" }
+
+    private fun deriveAdaptations(
+        request: PlanRequest,
+        density: Density,
+        veiled: Boolean,
+    ): List<String> {
         val adaptations = mutableListOf<String>()
         if (density != request.proposal.preferredDensity) adaptations += "densityChange"
         if (density == Density.DETAIL) adaptations += "longText"
-        val hasSensitive = request.proposal.components.any { it.privacy != "public" }
-        if (hasSensitive && request.target.surface == "publicDisplay") adaptations += "exposePersonal"
+        // 가린 변형은 민감 내용을 노출하지 않으므로 exposePersonal을 요청하지 않는다
+        if (hasSensitiveContent(request) && !veiled) adaptations += "exposePersonal"
         if (adaptations.isEmpty()) adaptations += "contentUpdate"
         return adaptations
     }
@@ -121,6 +136,7 @@ class VariantPlanner(private val engine: PolicyEngine) {
         request: PlanRequest,
         density: Density,
         cap: Cap,
+        veiled: Boolean,
         gateVersion: String,
         verdict: Verdict,
     ): UiPlan {
@@ -131,10 +147,10 @@ class VariantPlanner(private val engine: PolicyEngine) {
             stateVersion = request.stateVersion,
             contextFactIds = request.facts.map { it.factId },
             target = request.target.deviceRef,
-            components = renderComponents(request.proposal, request.target.surface, density) +
+            components = renderComponents(request.proposal, request.target.surface, density, veiled) +
                 confidenceBadge(cap.basis),
             trigger = request.trigger,
-            explanation = explanation(request, density, cap),
+            explanation = explanation(request, density, cap, veiled),
             revertToken = request.snapshotRef,
             minHoldMs = 3000,
             gateVersion = gateVersion,
@@ -148,10 +164,13 @@ class VariantPlanner(private val engine: PolicyEngine) {
         proposal: IntentProposal,
         surface: String,
         density: Density,
+        veiled: Boolean,
     ): List<PlanComponent> {
         val components = mutableListOf<PlanComponent>()
         for (c in proposal.components) {
+            val hide = veiled && c.privacy != "public"
             val contentPattern = when {
+                hide -> "PrivacyVeil"
                 surface == "watch" || surface == "glasses" -> "GlanceCapsule"
                 density == Density.SUMMARY -> "List"
                 else -> "Detail"
@@ -160,8 +179,22 @@ class VariantPlanner(private val engine: PolicyEngine) {
                 componentId = c.role,
                 pattern = contentPattern,
                 density = density,
-                accessibility = Accessibility(name = c.label ?: c.role),
+                accessibility = Accessibility(
+                    name = c.label ?: c.role,
+                    description = if (hide) "주변 노출을 막기 위해 내용을 가렸습니다" else null,
+                ),
             )
+            // 본인은 원문을 확인할 수 있어야 한다 — 단, 공용 화면에서는 누구나 누를 수 있으므로 뺀다
+            if (hide && surface != "publicDisplay") {
+                components += PlanComponent(
+                    componentId = "${c.role}.reveal",
+                    pattern = "SemanticAction",
+                    implementation = "button",
+                    actionId = "act.reveal",
+                    risk = c.risk,
+                    accessibility = Accessibility(name = "가린 내용 보기"),
+                )
+            }
             // 워치는 1차 행동 하나, 글래스는 행동 없음, 그 외 최대 3개
             val actionLimit = when (surface) {
                 "watch" -> 1
@@ -201,8 +234,16 @@ class VariantPlanner(private val engine: PolicyEngine) {
         )
     }
 
-    private fun explanation(request: PlanRequest, density: Density, cap: Cap): String {
+    private fun explanation(
+        request: PlanRequest,
+        density: Density,
+        cap: Cap,
+        veiled: Boolean,
+    ): String {
         return when {
+            veiled && request.target.surface == "publicDisplay" ->
+                "공용 화면이라 개인 내용을 가렸습니다"
+            veiled -> "주변에 다른 사람이 있어 개인 내용을 가렸습니다"
             cap.basis != null -> "걷는 중으로 보여 요약으로 표시합니다"
             density != request.proposal.preferredDensity -> "화면 특성에 맞춰 표시 밀도를 조정했습니다"
             else -> "요청된 구성으로 표시합니다"
