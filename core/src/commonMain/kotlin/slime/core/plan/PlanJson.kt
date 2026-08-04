@@ -9,6 +9,26 @@ import slime.core.policy.Verdict
 /** UiPlan → contracts/ui-plan.schema.json 형식 직렬화. */
 object PlanJson {
 
+    /** contracts/ui-distribution.schema.json 형식. 계획 본문이 아니라 배치 사실만 담는다. */
+    fun toJson(distribution: Distribution): JsonObject = buildJsonObject {
+        put("specVersion", "slime.ui-distribution/1.0")
+        put("taskId", distribution.taskId)
+        put("stateVersion", distribution.stateVersion)
+        put("assignments", buildJsonArray {
+            distribution.assignments.forEach { assignment ->
+                add(buildJsonObject {
+                    put("device", assignment.device.deviceRef)
+                    put("surface", assignment.device.surface)
+                    put("role", assignment.role.wire)
+                    when (val outcome = assignment.outcome) {
+                        is PlanOutcome.Planned -> put("planId", outcome.plan.planId)
+                        is PlanOutcome.Blocked -> put("blocked", true)
+                    }
+                })
+            }
+        })
+    }
+
     fun toJson(plan: UiPlan): JsonObject = buildJsonObject {
         put("specVersion", "slime.ui-plan/1.0")
         put("planId", plan.planId)

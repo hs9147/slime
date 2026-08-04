@@ -38,11 +38,27 @@ class ChannelProtocolTest {
     private suspend fun WebSocketSession.sendEnvelope(type: String, data: JsonObject, id: String) =
         send(Frame.Text(EnvelopeCodec.encode(Envelope(id, type, "test.client", data = data))))
 
-    /** Hub는 매 변경마다 렌더 컨텍스트 → 계획 순으로 두 봉투를 보낸다. */
+    /**
+     * Hub는 매 변경마다 렌더 컨텍스트 → 배치 → 기기별 계획 순으로 보낸다.
+     * 이 헬퍼는 이 기기(web)를 향한 계획만 골라 돌려준다.
+     */
     private suspend fun WebSocketSession.expectContextThenPlan(): Pair<Envelope, Envelope> {
         val context = receiveEnvelope()
         assertEquals("slime.render.context", context.type, "렌더 컨텍스트가 계획보다 먼저 와야 한다")
-        return context to receiveEnvelope()
+        val distribution = receiveEnvelope()
+        assertEquals("slime.ui-distribution", distribution.type, "배치가 계획보다 먼저 와야 한다")
+
+        // 기기별 계획이 이어진다. 남기면 다음 라운드와 어긋나므로 전부 받아낸 뒤 고른다.
+        val perDevice = (1..distribution.obj()["assignments"]!!.jsonArray.size)
+            .map { receiveEnvelope() }
+        val mine = perDevice.firstOrNull { envelope ->
+            when (envelope.type) {
+                "slime.ui-plan" -> envelope.obj().str("target") == "device:web.a"
+                "slime.ui-blocked" -> envelope.obj().str("device") == "device:web.a"
+                else -> false
+            }
+        } ?: error("web 기기를 향한 계획이 오지 않았다")
+        return context to mine
     }
 
     private fun Envelope.obj(): JsonObject = data as JsonObject
@@ -220,6 +236,30 @@ class ChannelProtocolTest {
         }, id = "c1")
         val (_, plan) = expectContextThenPlan()
         assertEquals("summary", plan.firstComponentDensity())
+    }
+
+    @Test
+    fun oneTaskIsDistributedToBothSurfacesWithDifferentRoles() = hubTest {
+        receiveEnvelope() // render.context
+        val distribution = receiveEnvelope()
+        assertEquals("slime.ui-distribution", distribution.type)
+
+        val assignments = distribution.obj()["assignments"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(
+            listOf("device:web.a" to "primary", "device:watch.a" to "notice"),
+            assignments.map { it.str("device") to it.str("role") },
+        )
+
+        // 기기마다 자기 대상을 가진 완결된 계획이 온다
+        val plans = (1..assignments.size).map { receiveEnvelope() }
+        assertEquals(
+            listOf("device:web.a", "device:watch.a"),
+            plans.map { it.obj().str("target") },
+        )
+
+        val watchPlan = plans.last().obj()
+        val patterns = watchPlan["components"]!!.jsonArray.map { it.jsonObject.str("pattern") }
+        assertEquals(listOf("GlanceCapsule"), patterns, "알림 면에는 누를 수 없는 행동을 싣지 않는다")
     }
 
     @Test

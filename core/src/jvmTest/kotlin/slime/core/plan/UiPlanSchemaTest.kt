@@ -31,6 +31,51 @@ class UiPlanSchemaTest {
     )
 
     @Test
+    fun generatedDistributionManifestValidatesAgainstContractSchema() {
+        val table = PolicyCompiler.compile(
+            javaClass.getResourceAsStream("/policy-source/default.yaml")!!
+                .readBytes().decodeToString()
+        ).table
+        val planner = VariantPlanner(PolicyEngine())
+
+        val request = PlanRequest(
+            taskId = "trip.plan.seoul", stateVersion = 12, taskRisk = "low",
+            proposal = IntentProposal(
+                proposalId = "01J6TEST", taskId = "trip.plan.seoul",
+                agentId = "mentor.travel", trustTier = "domain",
+                components = listOf(
+                    ProposalComponent(
+                        "optionComparison", "artifact://travel/options/7",
+                        actions = listOf("select"), risk = "low", privacy = "personal",
+                        summary = "3박 4일",
+                    )
+                ),
+                preferredDensity = Density.STANDARD,
+                confidence = 0.91, expiresAt = "2026-08-02T10:15:00+09:00",
+            ),
+            target = DeviceView("device:foldable.a", "foldable"),
+            trigger = "demo", snapshotRef = "snapshot://task/seoul/v12",
+        )
+
+        val distribution = planner.distribute(
+            table, request,
+            listOf(
+                DeviceView("device:foldable.a", "foldable"),
+                DeviceView("device:watch.a", "watch"),
+                DeviceView("device:wall.a", "publicDisplay"),
+            ),
+            interactiveDevice = "device:foldable.a",
+        )
+
+        val schema = factory.getSchema(
+            SchemaLocation.of("https://slime.dev/contracts/v1/ui-distribution.schema.json")
+        )
+        val json = PlanJson.toJson(distribution).toString()
+        val errors = schema.validate(ObjectMapper().readTree(json))
+        assertTrue(errors.isEmpty(), "스키마 위반:\n" + errors.joinToString("\n") + "\n$json")
+    }
+
+    @Test
     fun generatedPlansValidateAgainstContractSchema() {
         val table = PolicyCompiler.compile(
             javaClass.getResourceAsStream("/policy-source/default.yaml")!!

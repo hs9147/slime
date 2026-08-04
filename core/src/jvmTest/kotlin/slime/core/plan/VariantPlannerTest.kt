@@ -393,6 +393,78 @@ class VariantPlannerTest {
     }
 
     @Test
+    fun distributionGivesEachSurfaceItsOwnCompletePlan() {
+        val devices = listOf(
+            DeviceView("device:foldable.a", "foldable"),
+            DeviceView("device:watch.a", "watch"),
+        )
+        val distribution = planner.distribute(
+            defaultTable(),
+            request("foldable"),
+            devices,
+            interactiveDevice = "device:foldable.a",
+        )
+
+        val primary = distribution.assignments.single { it.role == DeviceRole.PRIMARY }
+        assertEquals("device:foldable.a", primary.device.deviceRef)
+        val primaryPlan = distribution.planFor("device:foldable.a")!!
+        assertEquals(3, primaryPlan.components.count { it.pattern == "SemanticAction" })
+
+        // 알림 면은 알리는 곳이지 작업하는 곳이 아니다
+        val noticePlan = distribution.planFor("device:watch.a")!!
+        assertEquals("GlanceCapsule", noticePlan.components.first().pattern)
+        assertEquals(Density.SUMMARY, noticePlan.components.first().density)
+        assertTrue(
+            noticePlan.components.none { it.pattern == "SemanticAction" },
+            "누를 수 없는 버튼은 소음이다",
+        )
+        // 각 계획은 자기 기기를 향한다 — 기기가 자기 방어선으로 검증할 수 있어야 한다
+        assertEquals("device:watch.a", noticePlan.target)
+    }
+
+    @Test
+    fun everySurfaceIsANoticeWhenAnotherDeviceHoldsTheTask() {
+        val distribution = planner.distribute(
+            defaultTable(),
+            request("foldable"),
+            listOf(DeviceView("device:foldable.a", "foldable"), DeviceView("device:watch.a", "watch")),
+            interactiveDevice = "device:phone.b", // 목록에 없는 기기가 쥐고 있다
+        )
+        assertTrue(distribution.assignments.all { it.role == DeviceRole.NOTICE })
+    }
+
+    @Test
+    fun policyDecidesPerSurfaceWithinOneDistribution() {
+        // 같은 작업이라도 표면마다 판정이 다르다 — 공용 화면에서는 가려진다
+        val distribution = planner.distribute(
+            defaultTable(),
+            request("foldable"),
+            listOf(
+                DeviceView("device:foldable.a", "foldable"),
+                DeviceView("device:wall.a", "publicDisplay"),
+            ),
+            interactiveDevice = "device:foldable.a",
+        )
+
+        assertEquals("Detail", distribution.planFor("device:foldable.a")!!.components.first().pattern)
+        assertEquals("PrivacyVeil", distribution.planFor("device:wall.a")!!.components.first().pattern)
+    }
+
+    @Test
+    fun twoPrimariesAreImpossibleToExpress() {
+        val e = kotlin.runCatching {
+            Distribution(
+                "t1", 1,
+                listOf(
+                    Assignment(DeviceView("a", "foldable"), DeviceRole.PRIMARY, PlanOutcome.Blocked("g", emptyMap(), emptyList())),
+                    Assignment(DeviceView("b", "watch"), DeviceRole.PRIMARY, PlanOutcome.Blocked("g", emptyMap(), emptyList())),
+                ),
+            )
+        }.exceptionOrNull()
+        assertIs<IllegalArgumentException>(e, "조작 주체는 둘일 수 없다 — 소유권 규칙과 같다")
+    }
+
+    @Test
     fun foldableAllowsUpToThreeActions() {
         val outcome = planner.plan(defaultTable(), request("foldable"))
         val plan = assertIs<PlanOutcome.Planned>(outcome).plan

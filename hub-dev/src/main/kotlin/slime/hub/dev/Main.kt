@@ -23,6 +23,7 @@ import slime.core.continuity.Grant
 import slime.core.continuity.HandoffResult
 import slime.core.continuity.PrepareResult
 import slime.core.plan.ContextFactView
+import slime.core.plan.Distribution
 import slime.core.plan.Density
 import slime.core.plan.DeviceView
 import slime.core.plan.IntentProposal
@@ -46,6 +47,7 @@ import java.io.File
  * 실행: ./gradlew :hub-dev:run  (기본 포트 8080, -Dslime.port=로 변경)
  */
 private const val WEB_DEVICE = "device:web.a"
+private const val WATCH_DEVICE = "device:watch.a"
 private const val PHONE_DEVICE = "device:phone.b"
 private const val TASK_ID = "trip.plan.seoul"
 
@@ -137,8 +139,15 @@ private fun proposal() = IntentProposal(
     expiresAt = "2026-12-31T00:00:00+09:00",
 )
 
-private fun Session.planNow(): PlanOutcome = planner.plan(
+/** 같은 작업을 웹과 워치 두 표면에 동시에 배치한다. */
+private fun Session.distributeNow(): Distribution = planner.distribute(
     policy,
+    planRequest(),
+    listOf(DeviceView(WEB_DEVICE, "web"), DeviceView(WATCH_DEVICE, "watch")),
+    interactiveDevice = if (webGrant() == Grant.INTERACTIVE) WEB_DEVICE else PHONE_DEVICE,
+)
+
+private fun Session.planRequest(): PlanRequest = run {
     PlanRequest(
         taskId = TASK_ID,
         stateVersion = 12,
@@ -191,7 +200,7 @@ private fun Session.planNow(): PlanOutcome = planner.plan(
         trigger = if (walking) "context:mobility" else "demo:init",
         snapshotRef = "snapshot://plan/$previousPlanId",
     )
-)
+}
 
 fun main() {
     val port = System.getProperty("slime.port")?.toIntOrNull() ?: 8080
@@ -234,34 +243,51 @@ fun Application.slimeHub(webDist: String?) {
             }
 
             suspend fun pushPlan() {
-                when (val outcome = session.planNow()) {
-                    is PlanOutcome.Planned -> {
-                        val json = PlanJson.toJson(outcome.plan)
-                        session.previousPlan = session.currentPlan
-                        session.currentPlan = json
-                        session.previousPlanId = outcome.plan.planId
-                        push(
+                val distribution = session.distributeNow()
+                // 배치 사실을 먼저 알리고, 기기별 계획을 각각 보낸다
+                push(
+                    Envelope(
+                        id = session.nextId("dist"),
+                        type = "slime.ui-distribution",
+                        source = "hub.variant-planner",
+                        taskId = TASK_ID,
+                        stateVersion = distribution.stateVersion,
+                        data = PlanJson.toJson(distribution),
+                    )
+                )
+                for (assignment in distribution.assignments) {
+                    when (val outcome = assignment.outcome) {
+                        is PlanOutcome.Planned -> {
+                            val json = PlanJson.toJson(outcome.plan)
+                            if (assignment.device.deviceRef == WEB_DEVICE) {
+                                session.previousPlan = session.currentPlan
+                                session.currentPlan = json
+                                session.previousPlanId = outcome.plan.planId
+                            }
+                            push(
+                                Envelope(
+                                    id = session.nextId("plan"),
+                                    type = "slime.ui-plan",
+                                    source = "hub.variant-planner",
+                                    taskId = TASK_ID,
+                                    stateVersion = outcome.plan.stateVersion,
+                                    data = json,
+                                )
+                            )
+                        }
+                        is PlanOutcome.Blocked -> push(
                             Envelope(
-                                id = session.nextId("plan"),
-                                type = "slime.ui-plan",
-                                source = "hub.variant-planner",
+                                id = session.nextId("blocked"),
+                                type = "slime.ui-blocked",
+                                source = "hub.policy-gate",
                                 taskId = TASK_ID,
-                                stateVersion = outcome.plan.stateVersion,
-                                data = json,
+                                data = buildJsonObject {
+                                    put("device", JsonPrimitive(assignment.device.deviceRef))
+                                    put("explanations", JsonPrimitive(outcome.explanations.joinToString(" / ")))
+                                },
                             )
                         )
                     }
-                    is PlanOutcome.Blocked -> push(
-                        Envelope(
-                            id = session.nextId("blocked"),
-                            type = "slime.ui-blocked",
-                            source = "hub.policy-gate",
-                            taskId = TASK_ID,
-                            data = buildJsonObject {
-                                put("explanations", JsonPrimitive(outcome.explanations.joinToString(" / ")))
-                            },
-                        )
-                    )
                 }
             }
 

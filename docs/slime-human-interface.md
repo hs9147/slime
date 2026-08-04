@@ -129,6 +129,19 @@
 | **PrivacyVeil** | 주변인에게 민감정보 은폐 | **가리되 포기하지 않는다.** 무엇이 가려졌는지는 남기고, 개인 기기에서는 본인이 원문을 볼 수 있다. 공용 화면에서는 원문 보기를 두지 않는다 | [구현] |
 | **DegradedModeShell** | 연결 끊김·저전력 동작 | **화면은 남기고 조작만 막는다.** 끊긴 채 누른 조작이 재연결 뒤 조용히 실행되면 안 된다 | [구현: 연결 끊김] |
 
+## 5.4 여러 표면에 동시 배치 [구현]
+
+한 작업이 여러 기기에 동시에 놓일 수 있다. 이때 **한 계획을 쪼개 보내지 않는다** — 기기마다 자기 표면·역할에 맞는 완결된 계획을 받는다. 그래야 각 기기가 자기 방어선으로 검증할 수 있다.
+
+| 역할 | 누가 | 무엇을 |
+|---|---|---|
+| **주 기기 (primary)** | 조작 권한을 가진 기기 | 전체 계획 — 표면 한도 안에서 밀도·행동 모두 |
+| **알림 면 (notice)** | 나머지 기기 | 요약만, **행동 없음** — 누를 수 없는 버튼은 소음이다 |
+
+- 주 기기는 **최대 하나**다. 목록 밖의 기기가 작업을 쥐고 있으면 전부 알림 면이 된다 — 소유권 규칙과 같은 제약이며, 표현 자체가 불가능하도록 막혀 있다.
+- 정책은 **표면마다 따로** 판정한다. 같은 작업이 개인 기기에서는 그대로 보이고 공용 화면에서는 가려진다.
+- 배치 사실(누가 무엇을 맡았는지)은 별도 manifest로 알린다.
+
 ## 6. 소유권과 입력
 
 한 작업의 조작 권한은 **항상 한 기기에만** 있다 **[구현]**. 나머지 기기는 내용을 볼 수는 있어도 입력할 수 없다.
@@ -238,6 +251,7 @@
 | 상황 팩터의 축별 환산 | `ContextModel` (규칙은 데이터) | `ContextModelTest` |
 | 수단 전환 임계·되돌아오기 | `ContextModel.modalityCandidates` | `ContextModelTest`, `VariantPlannerTest` |
 | 수단이 바뀌어도 시각 유지 | `PlanGuard` (modality ↔ text) | `HtmlRendererTest` |
+| 역할별 분배·주 기기 유일성 | `VariantPlanner.distribute`, `Distribution` | `VariantPlannerTest`, `ChannelProtocolTest` |
 | 적응 우선순위 9계층 | `Tier` enum 선언 순서 | `PolicyGoldenTest` (20케이스) |
 | 설명·복귀 토큰 필수 | `contracts/ui-plan.schema.json`, `PlanGuard` | `UiPlanSchemaTest`, `PlanGuardTest` |
 | 허용 컴포넌트 목록 | `PlanGuard.KNOWN_PATTERNS` | `PlanGuardTest` |

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slime.dev/contracts/v1/ui-distribution.schema.json",
+  "title": "UIDistribution",
+  "description": "한 작업이 여러 표면에 어떻게 배치되었는지 기술하는 manifest. 계획 자체는 기기별 UIPlan으로 따로 전달되며, 여기에는 어느 기기가 무엇을 맡았는지만 담는다.",
+  "type": "object",
+  "properties": {
+    "specVersion": {
+      "type": "string",
+      "pattern": "^slime\\.ui-distribution/1\\.[0-9]+$"
+    },
+    "taskId": { "type": "string", "minLength": 1 },
+    "stateVersion": { "$ref": "common.schema.json#/$defs/stateVersion" },
+    "assignments": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "device": { "$ref": "common.schema.json#/$defs/deviceRef" },
+          "surface": { "$ref": "common.schema.json#/$defs/surface" },
+          "role": {
+            "type": "string",
+            "enum": ["primary", "notice"],
+            "description": "조작 권한을 가진 기기가 primary. 전체 목록에서 최대 하나만 가질 수 있다."
+          },
+          "planId": {
+            "type": "string",
+            "description": "이 기기에 전달된 UIPlan의 id. 차단된 기기에는 없다."
+          },
+          "blocked": {
+            "type": "boolean",
+            "description": "정책으로 계획이 서지 않아 기존 화면을 유지하는 기기."
+          }
+        },
+        "required": ["device", "surface", "role"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["specVersion", "taskId", "stateVersion", "assignments"],
+  "additionalProperties": false
+}

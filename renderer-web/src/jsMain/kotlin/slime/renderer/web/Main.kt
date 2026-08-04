@@ -21,6 +21,7 @@ import slime.core.plan.FocusContinuity
  * 수신해 그리고, 사용자 입력은 봉투로 되돌려 보낸다 (아키텍처 §3 데이터 흐름).
  */
 private const val DEVICE = "device:web.a"
+private const val WATCH_DEVICE = "device:watch.a"
 
 private object ClientState {
     var grant: String = "observe"      // Hub의 render.context가 도착하기 전까지는 보수적으로
@@ -32,6 +33,8 @@ private object ClientState {
     /** 렌더러가 스스로 초점을 옮기는 중 — 사용자가 이동한 것이 아니므로 보고하지 않는다. */
     var restoringFocus: Boolean = false
     var currentPlan: JsonObject? = null
+    /** 같은 작업이 배치된 다른 표면의 계획. 이 기기의 것과 섞이지 않게 따로 둔다. */
+    var watchPlan: JsonObject? = null
     var seq: Int = 0
     fun nextId(prefix: String) = "web-$prefix-${++seq}"
 }
@@ -84,6 +87,16 @@ private fun renderCurrent() {
     )
     wire(app)
     restoreFocus(app, previousFocus)
+}
+
+/** 알림 면은 조작할 수 없다 — observe로 그려 이 기기가 주 기기가 아님을 드러낸다. */
+private fun renderWatch() {
+    val pane = document.getElementById("watch") as? HTMLElement ?: return
+    val plan = ClientState.watchPlan ?: return
+    pane.innerHTML = HtmlRenderer.render(
+        plan,
+        RenderContext(WATCH_DEVICE, "observe", confirmed = true, connected = ClientState.connected),
+    )
 }
 
 /** 자동 적응이 키보드 사용자의 자리를 빼앗지 않게 한다 (HIG §10). */
@@ -145,9 +158,24 @@ private fun onEnvelope(envelope: Envelope) {
             }
         }
         "slime.ui-plan" -> {
-            ClientState.currentPlan = data
-            log("계획 수신: ${data?.str("planId")}")
-            renderCurrent()
+            // 계획은 각각 자기 기기를 향한다 — 대상으로 갈라 보낸다
+            when (data?.str("target")) {
+                WATCH_DEVICE -> {
+                    ClientState.watchPlan = data
+                    renderWatch()
+                }
+                DEVICE -> {
+                    ClientState.currentPlan = data
+                    log("계획 수신: ${data.str("planId")}")
+                    renderCurrent()
+                }
+            }
+        }
+        "slime.ui-distribution" -> {
+            val roles = (data?.get("assignments") as? kotlinx.serialization.json.JsonArray)
+                ?.mapNotNull { it as? JsonObject }
+                ?.joinToString(", ") { "${it.str("surface")}:${it.str("role")}" }
+            log("배치 수신: $roles")
         }
         "slime.ui-blocked" -> {
             ClientState.currentPlan = null
@@ -178,6 +206,7 @@ fun main() {
         log("채널 상태: ${state.name}")
         ClientState.connected = state == ChannelState.OPEN
         renderCurrent() // 끊기면 조작을 막고, 다시 붙으면 되살린다
+        renderWatch()
     }
     ws.onEnvelope(::onEnvelope)
     ws.connect()

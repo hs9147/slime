@@ -35,6 +35,48 @@ class VariantPlanner(
     /** 한 후보 = 밀도 × 가림 여부 × 출력 수단. 축이 늘면 여기만 넓어진다. */
     private data class Variant(val density: Density, val veiled: Boolean, val modality: Modality)
 
+    /**
+     * 같은 작업을 여러 표면에 동시에 배치한다.
+     *
+     * 기기마다 별도의 계획을 세운다 — 한 계획을 나눠 보내는 것이 아니라,
+     * 각 기기가 자기 표면·역할에 맞는 완결된 계획을 받는다. 그래야 기기가
+     * 자기 방어선으로 검증할 수 있고, 계약도 단일 대상 그대로 유지된다.
+     *
+     * @param interactiveDevice 조작 권한을 가진 기기. 목록에 없으면 전부 알림 면이 된다.
+     */
+    fun distribute(
+        table: RuleTable,
+        request: PlanRequest,
+        devices: List<DeviceView>,
+        interactiveDevice: String?,
+    ): Distribution {
+        val assignments = devices.map { device ->
+            val role = if (device.deviceRef == interactiveDevice) {
+                DeviceRole.PRIMARY
+            } else {
+                DeviceRole.NOTICE
+            }
+            Assignment(device, role, plan(table, requestFor(request, device, role)))
+        }
+        return Distribution(request.taskId, request.stateVersion, assignments)
+    }
+
+    /**
+     * 알림 면은 "무슨 일이 있었는지" 알리는 곳이지 작업하는 곳이 아니다.
+     * 요약으로 낮추고 행동을 싣지 않는다 — 누를 수 없는 버튼은 소음이다.
+     */
+    private fun requestFor(request: PlanRequest, device: DeviceView, role: DeviceRole): PlanRequest =
+        when (role) {
+            DeviceRole.PRIMARY -> request.copy(target = device)
+            DeviceRole.NOTICE -> request.copy(
+                target = device,
+                proposal = request.proposal.copy(
+                    preferredDensity = Density.SUMMARY,
+                    components = request.proposal.components.map { it.copy(actions = emptyList()) },
+                ),
+            )
+        }
+
     fun plan(table: RuleTable, request: PlanRequest): PlanOutcome {
         val effect = context.assess(request.facts)
         val cap = densityCap(request, effect)

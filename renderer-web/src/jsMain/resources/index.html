@@ -69,6 +69,12 @@
     padding: 12px 14px; font-size: 13px; }
   .plan-rejected ul { margin: 6px 0 0; padding-left: 18px; }
 
+  #stage h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em;
+    color: #5b6472; margin: 0 0 8px; }
+  .watch-heading { margin-top: 18px !important; border-top: 1px solid #eef0f3; padding-top: 14px; }
+  .watch-frame { max-width: 240px; border: 2px solid #cdd3da; border-radius: 18px; padding: 10px; background: #fafbfc; }
+  .watch-frame .ui-plan section { padding: 8px 10px; }
+  .watch-frame h3 { font-size: 13px; }
   #conn { padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
   .conn-open { background: #2f7a4d; color: #fff; }
   .conn-connecting { background: #b8862b; color: #fff; }
@@ -94,7 +100,10 @@
     <label><input type="checkbox" id="toggle-lock"> 레이아웃 고정 (접근성)</label>
   </div>
   <div id="stage" class="panel">
+    <h2>device:web.a — surface: web</h2>
     <div id="app"></div>
+    <h2 class="watch-heading">device:watch.a — surface: watch (알림 면)</h2>
+    <div id="watch" class="watch-frame"></div>
   </div>
   <div id="side" class="panel">
     <h2>이벤트 로그</h2>
