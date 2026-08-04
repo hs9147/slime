@@ -48,6 +48,8 @@ class HtmlRendererTest {
                     ProposalComponent(
                         role, "artifact://x/1", actions = listOf("select", "save"),
                         label = label, actionLabels = actionLabels,
+                        summary = "3박 4일 · 8월 12–15일",
+                        details = listOf("항공: KE001", "숙소: 명동 2박"),
                     )
                 ),
                 preferredDensity = Density.STANDARD,
@@ -191,6 +193,30 @@ class HtmlRendererTest {
         assertTrue("여행 일정 후보 비교" in html, "무엇이 가려졌는지는 알 수 있어야 한다")
         assertTrue("""aria-hidden="true"""" in html, "마스크 문자는 보조 기술이 읽지 않는다")
         assertTrue("""aria-label="가린 내용 보기"""" in html, "본인은 원문을 확인할 수 있다")
+    }
+
+    @Test
+    fun progressiveRevealShipsCollapsed() {
+        val summaryPlan = plan(
+            facts = listOf(ContextFactView("cf-1", "mobility", "walking", 0.86))
+        )
+        val html = HtmlRenderer.render(summaryPlan, interactive)
+
+        assertTrue("progressive-reveal" in html)
+        assertTrue("<summary>자세히 보기</summary>" in html)
+        assertTrue("항공: KE001" in html, "펼칠 내용은 이미 와 있다")
+        assertFalse("<details class=\"progressive-reveal\" open" in html, "자동으로 펴지 않는다")
+    }
+
+    @Test
+    fun veiledContentSendsNoText() {
+        val veiled = plan(
+            facts = listOf(ContextFactView("cf-soc", "socialContext", "bystanderPresent", 0.9)),
+            denyExposure = true,
+        )
+        val html = HtmlRenderer.render(veiled, interactive)
+        assertFalse("항공: KE001" in html, "가린 내용은 HTML에도 나타나지 않아야 한다")
+        assertFalse("3박 4일" in html)
     }
 
     @Test

@@ -77,7 +77,7 @@
 | **List** | 여러 항목 훑기 | 요약 밀도의 큰 화면 | [구현] |
 | **Detail** | 단일 대상 정독 | 표준·상세 밀도 | [구현] |
 | **StepFlow** | 순차 단계 안내 | 되돌리기 가능한 다단계 작업 | [계획] |
-| **ProgressiveReveal** | 요청 시 상세 공개 | 사용자가 명시적으로 요청할 때만 확장 | [계획] |
+| **ProgressiveReveal** | 요청 시 상세 공개 | **접힌 채로 도착한다.** 자동으로 펴지 않는다. 글랜서블 표면에는 두지 않고 상세는 다른 기기로 넘긴다 | [구현] |
 
 ### 5.2 행동 패턴
 
@@ -158,6 +158,7 @@
 | 공용 화면·주변인 존재 시 개인 콘텐츠를 그대로 표시하지 않는다 | [구현] |
 | **차단이 아니라 가림이 기본 대응이다** — 전부 포기하면 사용자는 일을 못 한다 | [구현] |
 | 가려도 무엇이 가려졌는지는 알려준다 (제목은 남기고 내용만 가린다) | [구현] |
+| **가림은 숨기는 것이 아니라 보내지 않는 것이다** — 가린 내용은 기기 DOM에도 존재하지 않는다 | [구현] |
 | 개인 기기에서는 본인이 원문을 확인할 수 있다. 공용 화면에서는 제공하지 않는다 | [구현] |
 | 카메라·마이크가 활성일 때 지속적인 시각 신호를 유지한다 | [계획] |
 
@@ -214,6 +215,8 @@
 | 원문 보기의 표면별 차등 | `VariantPlanner.renderComponents` | `VariantPlannerTest` |
 | 끊김 시 조작 차단·화면 유지 | `HtmlRenderer` (`RenderContext.connected`) | `HtmlRendererTest` |
 | 초점 복원 규칙 | `FocusContinuity.nextFocus` + `Main.restoreFocus` | `FocusContinuityTest` |
+| 가린 컴포넌트 무내용 | `PlanGuard` (PrivacyVeil text 검사) | `PlanGuardTest`, `VariantPlannerTest` |
+| 상세는 접어서 전달 | `VariantPlanner` ProgressiveReveal 생성 | `VariantPlannerTest`, `HtmlRendererTest` |
 
 ## 13. 열린 항목
 

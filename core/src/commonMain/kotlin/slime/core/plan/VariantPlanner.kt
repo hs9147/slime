@@ -175,15 +175,34 @@ class VariantPlanner(private val engine: PolicyEngine) {
                 density == Density.SUMMARY -> "List"
                 else -> "Detail"
             }
+            // 가린 컴포넌트에는 내용을 아예 싣지 않는다 — 숨기는 게 아니라 보내지 않는 것이다
+            val inlineDetails = !hide && density != Density.SUMMARY
             components += PlanComponent(
                 componentId = c.role,
                 pattern = contentPattern,
                 density = density,
+                text = when {
+                    hide -> emptyList()
+                    inlineDetails -> listOfNotNull(c.summary) + c.details
+                    else -> listOfNotNull(c.summary)
+                },
                 accessibility = Accessibility(
                     name = c.label ?: c.role,
                     description = if (hide) "주변 노출을 막기 위해 내용을 가렸습니다" else null,
                 ),
             )
+
+            // 요약 밀도에서는 상세를 접어 두고 사용자가 요청할 때만 편다.
+            // 글랜서블 표면(워치·글래스)은 상세를 아예 두지 않는다 — 다른 기기로 넘긴다.
+            val glanceable = surface == "watch" || surface == "glasses"
+            if (!hide && !inlineDetails && !glanceable && c.details.isNotEmpty()) {
+                components += PlanComponent(
+                    componentId = "${c.role}.details",
+                    pattern = "ProgressiveReveal",
+                    text = c.details,
+                    accessibility = Accessibility(name = "자세히 보기"),
+                )
+            }
             // 본인은 원문을 확인할 수 있어야 한다 — 단, 공용 화면에서는 누구나 누를 수 있으므로 뺀다
             if (hide && surface != "publicDisplay") {
                 components += PlanComponent(

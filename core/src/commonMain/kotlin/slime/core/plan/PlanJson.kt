@@ -29,6 +29,11 @@ object PlanJson {
                     c.implementation?.let { put("implementation", it) }
                     c.actionId?.let { put("actionId", it) }
                     c.risk?.let { put("risk", it) }
+                    if (c.text.isNotEmpty()) {
+                        put("text", buildJsonArray {
+                            c.text.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+                        })
+                    }
                     c.confidence?.let { put("confidence", it) }
                     c.accessibility?.let { a ->
                         put("accessibility", buildJsonObject {

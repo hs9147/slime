@@ -31,6 +31,8 @@ class VariantPlannerTest {
                 actions = listOf("select", "expand", "save"),
                 risk = "low",
                 privacy = "personal",
+                summary = "3박 4일 · 8월 12–15일",
+                details = listOf("항공: KE001", "숙소: 명동 2박"),
             )
         ),
         preferredDensity = Density.STANDARD,
@@ -190,6 +192,59 @@ class VariantPlannerTest {
 
         assertEquals(Density.STANDARD, plan.components.first().density, "임계 미만 추정은 형태를 바꾸지 않는다")
         assertTrue(plan.components.none { it.pattern == "ConfidenceBadge" })
+    }
+
+    @Test
+    fun summaryDensityFoldsDetailsIntoProgressiveReveal() {
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable", facts = listOf(walking)))
+        ).plan
+
+        val content = plan.components.first()
+        assertEquals(listOf("3박 4일 · 8월 12–15일"), content.text, "요약 밀도에서는 요약만 펼쳐 둔다")
+
+        val reveal = plan.components.single { it.pattern == "ProgressiveReveal" }
+        assertEquals(listOf("항공: KE001", "숙소: 명동 2박"), reveal.text)
+        assertEquals("자세히 보기", reveal.accessibility?.name)
+    }
+
+    @Test
+    fun standardDensityShowsDetailsInlineWithoutAReveal() {
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable"))
+        ).plan
+
+        assertEquals(
+            listOf("3박 4일 · 8월 12–15일", "항공: KE001", "숙소: 명동 2박"),
+            plan.components.first().text,
+        )
+        assertTrue(plan.components.none { it.pattern == "ProgressiveReveal" })
+    }
+
+    @Test
+    fun glanceableSurfaceGetsNoDetailsAtAll() {
+        // 워치에서 상세를 펴게 하면 손목에서 긴 작업을 하게 된다 — 다른 기기로 넘긴다
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("watch"))
+        ).plan
+        assertTrue(plan.components.none { it.pattern == "ProgressiveReveal" })
+        assertEquals(listOf("3박 4일 · 8월 12–15일"), plan.components.first().text)
+    }
+
+    @Test
+    fun veiledComponentCarriesNoContentAtAll() {
+        val bystander = ContextFactView("cf-soc", "socialContext", "bystanderPresent", 0.9)
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable", facts = listOf(bystander)))
+        ).plan
+
+        val veil = plan.components.first()
+        assertEquals("PrivacyVeil", veil.pattern)
+        assertTrue(veil.text.isEmpty(), "가림은 숨기는 게 아니라 기기로 보내지 않는 것이다")
+        assertTrue(
+            plan.components.none { it.pattern == "ProgressiveReveal" },
+            "가린 내용을 펼칠 수 있게 두면 가린 의미가 없다",
+        )
     }
 
     @Test

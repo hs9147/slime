@@ -84,6 +84,11 @@
           "description": "SemanticAction인 경우 동작 ID. 위험 등급과 함께 불변."
         },
         "risk": { "$ref": "common.schema.json#/$defs/riskLevel" },
+        "text": {
+          "type": "array",
+          "description": "표시할 실제 텍스트. PrivacyVeil 컴포넌트에는 실어 보내지 않는다.",
+          "items": { "type": "string" }
+        },
         "confidence": {
           "$ref": "common.schema.json#/$defs/confidence",
           "description": "추정 신뢰도. ConfidenceBadge에 필수이며 추정 기반 컴포넌트에만 쓴다."

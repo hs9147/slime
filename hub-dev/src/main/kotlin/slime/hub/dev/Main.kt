@@ -102,6 +102,12 @@ private fun proposal() = IntentProposal(
             risk = "low",
             privacy = "personal",
             label = "여행 일정 후보 비교",
+            summary = "3박 4일 · 8월 12–15일 · 예상 1,240,000원",
+            details = listOf(
+                "항공: 대한항공 KE001 08:40 출발",
+                "숙소: 명동 호텔 2박, 강릉 펜션 1박",
+                "이동: 서울–강릉 KTX 왕복 포함",
+            ),
             actionLabels = mapOf(
                 "select" to "이 일정 선택",
                 "expand" to "자세히 보기",

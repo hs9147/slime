@@ -1,5 +1,6 @@
 package slime.renderer.web
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -83,6 +84,8 @@ object HtmlRenderer {
             val a11y = c["accessibility"] as? JsonObject
             val name = a11y?.str("name")?.takeIf { it.isNotEmpty() } ?: label(id)
             val describedBy = a11y?.str("description")?.takeIf { it.isNotEmpty() }
+            val text = (c["text"] as? JsonArray).orEmpty()
+                .mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }
             when (val pattern = c.str("pattern")) {
                 "SemanticAction" -> {
                     val disabledAttrs = if (actionsDisabled) """ disabled aria-disabled="true"""" else ""
@@ -105,6 +108,15 @@ object HtmlRenderer {
                             """<p class="veil-mask" aria-hidden="true">••••••••••</p></section>"""
                     )
                 }
+                "ProgressiveReveal" -> {
+                    // 접힌 상태로 보낸다. 자동으로 펴지 않는다 — 펴는 것은 사용자의 요청이다.
+                    sb.append(
+                        """<details class="progressive-reveal" data-component-id="${esc(id)}">""" +
+                            """<summary>${esc(name)}</summary>""" +
+                            text.joinToString("") { """<p class="reveal-line">${esc(it)}</p>""" } +
+                            """</details>"""
+                    )
+                }
                 "ConfidenceBadge" -> {
                     // 추정을 사실처럼 보여주지 않는다 (약속 5)
                     val percent = c["confidence"]?.jsonPrimitive?.content
@@ -125,6 +137,7 @@ object HtmlRenderer {
                             """data-density="${esc(density)}">""" +
                             """<h3>${esc(name)}</h3>""" +
                             (describedBy?.let { """<p class="a11y-description">${esc(it)}</p>""" } ?: "") +
+                            text.joinToString("") { """<p class="content-line">${esc(it)}</p>""" } +
                             """<p class="density-note">${esc(densityNote(density))}</p></section>"""
                     )
                 }
@@ -163,6 +176,9 @@ object HtmlRenderer {
         "detail" -> "상세 보기"
         else -> ""
     }
+
+    private fun JsonArray?.orEmpty(): List<kotlinx.serialization.json.JsonElement> =
+        this ?: emptyList()
 
     private fun JsonObject.str(key: String): String =
         this[key]?.jsonPrimitive?.content ?: ""

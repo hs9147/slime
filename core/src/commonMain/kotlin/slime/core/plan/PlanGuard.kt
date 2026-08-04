@@ -1,5 +1,6 @@
 package slime.core.plan
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -75,6 +76,16 @@ object PlanGuard {
                 // 신뢰도 없는 추정 배지는 "추정"이라는 말만 남기고 정보를 주지 않는다
                 if (pattern == "ConfidenceBadge" && component?.get("confidence") == null) {
                     reasons += "components[$i]: ConfidenceBadge에 confidence 없음"
+                }
+                val textCount = runCatching { (component?.get("text") as? JsonArray)?.size }
+                    .getOrNull() ?: 0
+                // 내용을 그대로 실어 보내면 화면에서 가려도 기기에 도착한 것이다
+                if (pattern == "PrivacyVeil" && textCount > 0) {
+                    reasons += "components[$i]: PrivacyVeil이 내용을 싣고 있음 — 가림이 아니다"
+                }
+                // 펼칠 것이 없는 공개 컴포넌트는 빈 서랍이다
+                if (pattern == "ProgressiveReveal" && textCount == 0) {
+                    reasons += "components[$i]: ProgressiveReveal에 펼칠 text 없음"
                 }
             }
         }

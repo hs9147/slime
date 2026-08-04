@@ -25,6 +25,10 @@ data class ProposalComponent(
     val privacy: String = "personal",
     /** 사람이 읽는 이름. 생략하면 role을 쓴다. */
     val label: String? = null,
+    /** 한 줄 요약. 어느 밀도에서든 보인다. */
+    val summary: String? = null,
+    /** 상세 내용. 요약 밀도에서는 접어 두고 요청 시에만 편다 (ProgressiveReveal). */
+    val details: List<String> = emptyList(),
     /** 행동 ID → 사람이 읽는 이름. 생략한 행동은 행동 ID를 쓴다. */
     val actionLabels: Map<String, String> = emptyMap(),
 )
@@ -80,6 +84,13 @@ data class PlanComponent(
     val implementation: String? = null,
     val actionId: String? = null,
     val risk: String? = null,
+    /**
+     * 이 컴포넌트가 표시할 실제 텍스트.
+     *
+     * 가려진 컴포넌트(PrivacyVeil)에는 **비어 있어야 한다** — 가림은 화면에서 숨기는 것이
+     * 아니라 내용을 기기로 보내지 않는 것이다.
+     */
+    val text: List<String> = emptyList(),
     /** ConfidenceBadge가 표시하는 추정 신뢰도(0~1). 추정 기반 컴포넌트에만 있다. */
     val confidence: Double? = null,
     val accessibility: Accessibility? = null,

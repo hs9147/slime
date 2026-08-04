@@ -96,6 +96,38 @@ class PlanGuardTest {
     }
 
     @Test
+    fun veilCarryingContentIsRejected() {
+        val leaking = buildJsonObject {
+            put("specVersion", kotlinx.serialization.json.JsonPrimitive("slime.ui-plan/1.0"))
+            put("target", kotlinx.serialization.json.JsonPrimitive("device:web.a"))
+            put("components", kotlinx.serialization.json.buildJsonArray {
+                add(buildJsonObject {
+                    put("componentId", kotlinx.serialization.json.JsonPrimitive("secret"))
+                    put("pattern", kotlinx.serialization.json.JsonPrimitive("PrivacyVeil"))
+                    put("text", kotlinx.serialization.json.buildJsonArray {
+                        add(kotlinx.serialization.json.JsonPrimitive("계좌 1234-5678"))
+                    })
+                })
+            })
+            put("adaptation", buildJsonObject {
+                put("trigger", kotlinx.serialization.json.JsonPrimitive("t"))
+                put("explanation", kotlinx.serialization.json.JsonPrimitive("가림"))
+                put("revertToken", kotlinx.serialization.json.JsonPrimitive("snapshot://x"))
+            })
+            put("policyDecision", buildJsonObject {
+                put("gateVersion", kotlinx.serialization.json.JsonPrimitive("g"))
+                put("verdict", kotlinx.serialization.json.JsonPrimitive("allow"))
+                put("auditRef", kotlinx.serialization.json.JsonPrimitive("a"))
+            })
+        }
+        val rejected = assertIs<PlanGuard.Result.Rejected>(PlanGuard.validate(leaking))
+        assertTrue(
+            rejected.reasons.any { "가림이 아니다" in it },
+            "가린 컴포넌트가 내용을 싣고 오면 이미 기기에 도착한 것이다: ${rejected.reasons}",
+        )
+    }
+
+    @Test
     fun actionWithoutAccessibleNameIsRejected() {
         val base = validPlan()
         val stripped = buildJsonObject {
