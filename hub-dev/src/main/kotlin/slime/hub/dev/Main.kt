@@ -22,6 +22,7 @@ import slime.core.continuity.ContinuityManager
 import slime.core.continuity.Grant
 import slime.core.continuity.HandoffResult
 import slime.core.continuity.PrepareResult
+import slime.core.plan.AgentFusion
 import slime.core.plan.ContextFactView
 import slime.core.plan.Distribution
 import slime.core.plan.Density
@@ -58,6 +59,7 @@ private val policy = PolicyCompiler.compile(
 ).table
 
 private val planner = VariantPlanner(PolicyEngine())
+private val fusion = AgentFusion()
 
 /** 연결 하나의 데모 상태. 프로덕션에서는 Context Graph·User Settings가 대신한다. */
 private class Session {
@@ -107,7 +109,8 @@ private class Session {
     }
 }
 
-private fun proposal() = IntentProposal(
+/** 여행 도메인 에이전트의 제안. */
+private fun travelProposal() = IntentProposal(
     proposalId = "demo-web",
     taskId = TASK_ID,
     agentId = "mentor.travel",
@@ -135,9 +138,36 @@ private fun proposal() = IntentProposal(
     ),
     preferredDensity = Density.STANDARD,
     allowedModalities = setOf(Modality.VISUAL, Modality.SPEECH),
+    mustNotExpose = listOf("passportNumber"),
     confidence = 0.91,
     expiresAt = "2026-12-31T00:00:00+09:00",
 )
+
+/** 커뮤니티 등급 보조 에이전트. 공개 정보만 얹는다. */
+private fun weatherProposal() = IntentProposal(
+    proposalId = "demo-weather",
+    taskId = TASK_ID,
+    agentId = "weather.advisor",
+    trustTier = "community",
+    components = listOf(
+        ProposalComponent(
+            role = "weatherNote",
+            contentRef = "artifact://weather/seoul",
+            risk = "low",
+            privacy = "public",
+            label = "여행 기간 날씨",
+            summary = "8월 12–15일 서울 흐림, 강릉 소나기 예보",
+        )
+    ),
+    preferredDensity = Density.STANDARD,
+    allowedModalities = setOf(Modality.VISUAL, Modality.SPEECH),
+    confidence = 0.72,
+    expiresAt = "2026-12-31T00:00:00+09:00",
+)
+
+/** Agent Fusion을 실제로 태운다 — 제안이 하나여도 같은 경로를 지난다. */
+private fun fusedProposal(): AgentFusion.Result =
+    fusion.fuse(listOf(travelProposal(), weatherProposal()))
 
 /** 같은 작업을 웹과 워치 두 표면에 동시에 배치한다. */
 private fun Session.distributeNow(): Distribution = planner.distribute(
@@ -152,7 +182,7 @@ private fun Session.planRequest(): PlanRequest = run {
         taskId = TASK_ID,
         stateVersion = 12,
         taskRisk = if (highRisk) "high" else "low",
-        proposal = proposal(),
+        proposal = fusedProposal().proposal!!,
         target = DeviceView(WEB_DEVICE, "web"),
         facts = buildList {
             if (walking) {

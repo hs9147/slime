@@ -33,6 +33,8 @@ data class ProposalComponent(
     val details: List<String> = emptyList(),
     /** 행동 ID → 사람이 읽는 이름. 생략한 행동은 행동 ID를 쓴다. */
     val actionLabels: Map<String, String> = emptyMap(),
+    /** 이 조각을 낸 에이전트. Agent Fusion이 채운다 — 감사에서 제안자를 가릴 수 있어야 한다. */
+    val sourceAgent: String? = null,
 )
 
 enum class Density(val wire: String) {
