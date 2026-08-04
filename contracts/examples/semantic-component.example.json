@@ -1,0 +1,24 @@
+{
+  "specVersion": "slime.semantic-component/1.0",
+  "componentId": "payment.confirm",
+  "semanticRole": "highRiskConfirmation",
+  "intent": "confirmTransfer",
+  "content": {
+    "amount": "100000 KRW",
+    "recipient": "홍길동"
+  },
+  "requiredStates": ["reviewed"],
+  "adaptationCeiling": "adaptive",
+  "allowedModalities": ["visual", "speechWithVisualConfirmation"],
+  "forbiddenSurfaces": ["publicDisplay", "drivingHUD"],
+  "confirmationPolicy": {
+    "explicit": true,
+    "biometric": true,
+    "doubleCheckFields": ["amount", "recipient"]
+  },
+  "accessibility": {
+    "name": "송금 최종 확인",
+    "description": "금액과 받는 사람을 확인한 뒤 송금합니다",
+    "alternatives": ["screenReader", "switchControl"]
+  }
+}

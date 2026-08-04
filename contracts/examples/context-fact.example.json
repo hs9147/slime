@@ -1,0 +1,12 @@
+{
+  "specVersion": "slime.context-fact/1.0",
+  "factId": "cf-91",
+  "kind": "mobility",
+  "value": "walking",
+  "confidence": 0.86,
+  "observedAt": "2026-08-02T10:12:03+09:00",
+  "validUntil": "2026-08-02T10:12:06+09:00",
+  "sources": ["watch.imu", "glasses.slam"],
+  "sensitivity": "behavioral",
+  "userOverridable": true
+}

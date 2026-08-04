@@ -1,0 +1,25 @@
+{
+  "specVersion": "slime.ui-distribution/1.0",
+  "taskId": "trip.plan.seoul",
+  "stateVersion": 12,
+  "assignments": [
+    {
+      "device": "device:foldable.a",
+      "surface": "foldable",
+      "role": "primary",
+      "planId": "up-demo-web-foldable"
+    },
+    {
+      "device": "device:watch.a",
+      "surface": "watch",
+      "role": "notice",
+      "planId": "up-demo-web-watch"
+    },
+    {
+      "device": "device:publicdisplay.a",
+      "surface": "publicDisplay",
+      "role": "notice",
+      "blocked": true
+    }
+  ]
+}

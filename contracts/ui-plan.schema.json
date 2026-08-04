@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slime.dev/contracts/v1/ui-plan.schema.json",
+  "title": "UIPlan",
+  "description": "Variant Planner가 생성하고 Policy Engine이 승인한 렌더링 계획. 렌더러는 policyDecision 또는 adaptation.revertToken이 없는 Plan을 거부한다 (아키텍처 원칙 P3, P5).",
+  "type": "object",
+  "properties": {
+    "specVersion": {
+      "type": "string",
+      "pattern": "^slime\\.ui-plan/1\\.[0-9]+$"
+    },
+    "planId": {
+      "type": "string",
+      "pattern": "^up-[A-Za-z0-9._-]+$"
+    },
+    "taskId": { "type": "string", "minLength": 1 },
+    "basedOn": {
+      "type": "object",
+      "properties": {
+        "stateVersion": { "$ref": "common.schema.json#/$defs/stateVersion" },
+        "contextFacts": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "required": ["stateVersion"],
+      "additionalProperties": false
+    },
+    "target": { "$ref": "common.schema.json#/$defs/deviceRef" },
+    "modality": {
+      "$ref": "common.schema.json#/$defs/modality",
+      "description": "주 전달 수단. 시각이 아니어도 시각 표현(components의 text)은 함께 유지한다."
+    },
+    "components": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/planComponent" }
+    },
+    "adaptation": {
+      "type": "object",
+      "properties": {
+        "trigger": { "type": "string", "minLength": 1 },
+        "explanation": {
+          "type": "string",
+          "minLength": 1,
+          "description": "사용자에게 표시되는 변경 이유. 모든 자동 적응에 필수."
+        },
+        "revertToken": { "$ref": "common.schema.json#/$defs/snapshotRef" },
+        "minHoldMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "적응 후 최소 유지 시간(히스테리시스)."
+        }
+      },
+      "required": ["trigger", "explanation", "revertToken"],
+      "additionalProperties": false
+    },
+    "sensing": {
+      "type": "array",
+      "description": "이 계획이 근거로 삼은 센싱. basedOn.contextFacts가 비어 있지 않으면 반드시 있어야 한다.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "minLength": 1 },
+          "sensitivity": { "$ref": "common.schema.json#/$defs/sensitivity" },
+          "sources": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["kind", "sensitivity"],
+        "additionalProperties": false
+      }
+    },
+    "policyDecision": {
+      "type": "object",
+      "properties": {
+        "gateVersion": { "type": "string", "minLength": 1 },
+        "verdict": {
+          "type": "string",
+          "enum": ["allow", "requireConfirmation"],
+          "description": "deny된 Plan은 렌더러에 전달되지 않으므로 여기에는 나타날 수 없다."
+        },
+        "auditRef": { "type": "string", "minLength": 1 }
+      },
+      "required": ["gateVersion", "verdict", "auditRef"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["specVersion", "planId", "taskId", "basedOn", "target", "components", "adaptation", "policyDecision"],
+  "additionalProperties": false,
+  "$defs": {
+    "planComponent": {
+      "type": "object",
+      "properties": {
+        "componentId": { "type": "string", "minLength": 1 },
+        "pattern": { "$ref": "common.schema.json#/$defs/componentPattern" },
+        "density": { "$ref": "common.schema.json#/$defs/density" },
+        "implementation": {
+          "type": "string",
+          "description": "구현체 힌트 (button, voiceCommand, tile 등). 렌더러가 최종 결정."
+        },
+        "actionId": {
+          "type": "string",
+          "description": "SemanticAction인 경우 동작 ID. 위험 등급과 함께 불변."
+        },
+        "risk": { "$ref": "common.schema.json#/$defs/riskLevel" },
+        "text": {
+          "type": "array",
+          "description": "표시할 실제 텍스트. PrivacyVeil 컴포넌트에는 실어 보내지 않는다.",
+          "items": { "type": "string" }
+        },
+        "confidence": {
+          "$ref": "common.schema.json#/$defs/confidence",
+          "description": "추정 신뢰도. ConfidenceBadge에 필수이며 추정 기반 컴포넌트에만 쓴다."
+        },
+        "accessibility": {
+          "type": "object",
+          "description": "표현 형태와 분리된 의미 정보. 렌더러는 이를 보조 기술에 전달한다.",
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "description": { "type": "string" }
+          },
+          "required": ["name"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["componentId", "pattern"],
+      "additionalProperties": false
+    }
+  }
+}

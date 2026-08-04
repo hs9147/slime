@@ -1,0 +1,229 @@
+package slime.renderer.web
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import slime.core.plan.PlanGuard
+
+/** 렌더러가 아는 장치 관점의 상태 — Continuity grant, Propose 승인 여부, 채널 연결. */
+data class RenderContext(
+    val deviceRef: String,
+    val grant: String,          // "interactive" | "observe"
+    val confirmed: Boolean = false, // requireConfirmation 계획의 사용자 승인 여부
+    val connected: Boolean = true,  // 채널이 끊기면 조작을 막는다 (DegradedModeShell)
+)
+
+/**
+ * 웹 렌더러 (ADR-7: 웹은 1차로 검토·관찰 표면).
+ *
+ * UIPlan JSON → HTML 문자열의 순수 함수. DOM 배선(이벤트)은 Bootstrap이 담당한다.
+ * 규칙:
+ * - 렌더링 전 PlanGuard 통과 필수 — 실패하면 거부 카드만 표시 (P3·P5 이중 방어)
+ * - grant=observe면 모든 행동 비활성 + "이 기기로 가져오기" 제시 (암묵 강탈 금지)
+ * - verdict=requireConfirmation이면 승인 배너가 뜨고 승인 전까지 행동 비활성 (Propose)
+ * - adaptation 설명은 Explain & Undo 칩으로 상시 표시
+ * - 계획에서 온 모든 문자열은 이스케이프 (콘텐츠 주입 방어)
+ */
+object HtmlRenderer {
+
+    fun render(planJson: JsonObject, context: RenderContext): String {
+        val result = PlanGuard.validate(planJson, expectedDevice = context.deviceRef)
+        if (result is PlanGuard.Result.Rejected) {
+            return """
+                |<div class="plan-rejected" role="alert">
+                |  <strong>계획 거부됨</strong>
+                |  <ul>${result.reasons.joinToString("") { "<li>${esc(it)}</li>" }}</ul>
+                |</div>
+            """.trimMargin()
+        }
+        val accepted = result as PlanGuard.Result.Accepted
+        val plan = accepted.plan
+
+        val needsConfirmation = accepted.verdict == "requireConfirmation" && !context.confirmed
+        val observing = context.grant != "interactive"
+        // 끊긴 채널로 보낸 조작은 나중에 조용히 실행되어 사용자를 놀라게 한다 — 아예 막는다
+        val actionsDisabled = observing || needsConfirmation || !context.connected
+
+        val sb = StringBuilder()
+        sb.append(
+            """<div class="ui-plan" tabindex="-1" aria-label="현재 화면" """ +
+                """data-plan-id="${esc(plan.str("planId"))}">"""
+        )
+
+        if (!context.connected) {
+            sb.append(
+                """<div class="degraded-shell" role="status" aria-live="polite">""" +
+                    """연결이 끊겨 마지막 화면을 유지합니다 — 다시 연결되면 이어집니다</div>"""
+            )
+        }
+
+        if (needsConfirmation) {
+            sb.append(
+                """<div class="confirm-banner" role="alertdialog" aria-label="확인 필요">""" +
+                    """<span>이 변경에는 확인이 필요합니다</span>""" +
+                    """<button class="confirm-apply" data-confirm>적용</button>""" +
+                    """<button class="confirm-dismiss" data-dismiss>유지</button></div>"""
+            )
+        }
+        if (observing) {
+            sb.append(
+                """<div class="observe-notice" role="status" aria-live="polite">""" +
+                    """다른 기기에서 작업 중 — 여기서는 보기만 가능합니다 """ +
+                    """<button class="takeover" data-takeover""" +
+                    (if (!context.connected) """ disabled aria-disabled="true"""" else "") +
+                    """>이 기기로 가져오기</button></div>"""
+            )
+        }
+
+        for (el in plan.getValue("components").jsonArray) {
+            val c = el.jsonObject
+            val id = c.str("componentId")
+            // 이름은 계획이 정한다 — 렌더러가 지어내지 않는다 (HIG §10)
+            val a11y = c["accessibility"] as? JsonObject
+            val name = a11y?.str("name")?.takeIf { it.isNotEmpty() } ?: label(id)
+            val describedBy = a11y?.str("description")?.takeIf { it.isNotEmpty() }
+            val text = (c["text"] as? JsonArray).orEmpty()
+                .mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }
+            when (val pattern = c.str("pattern")) {
+                "SemanticAction" -> {
+                    val disabledAttrs = if (actionsDisabled) """ disabled aria-disabled="true"""" else ""
+                    sb.append(
+                        """<button class="semantic-action" data-component-id="${esc(id)}" """ +
+                            """data-action-id="${esc(c.str("actionId"))}" """ +
+                            """data-risk="${esc(c.str("risk"))}" aria-label="${esc(name)}"""" +
+                            (describedBy?.let { """ title="${esc(it)}"""" } ?: "") +
+                            """$disabledAttrs>${esc(name)}</button>"""
+                    )
+                }
+                "PrivacyVeil" -> {
+                    // 내용은 가리되 무엇이 가려졌는지는 알려준다
+                    sb.append(
+                        """<section class="pattern-privacyveil" role="region" tabindex="-1" """ +
+                            """aria-label="${esc(name)} — ${esc(describedBy ?: "내용 가림")}" """ +
+                            """data-component-id="${esc(id)}">""" +
+                            """<h3>${esc(name)}</h3>""" +
+                            """<p class="veil-note">${esc(describedBy ?: "내용을 가렸습니다")}</p>""" +
+                            """<p class="veil-mask" aria-hidden="true">••••••••••</p></section>"""
+                    )
+                }
+                "ProgressiveReveal" -> {
+                    // 접힌 상태로 보낸다. 자동으로 펴지 않는다 — 펴는 것은 사용자의 요청이다.
+                    sb.append(
+                        """<details class="progressive-reveal" data-component-id="${esc(id)}">""" +
+                            """<summary>${esc(name)}</summary>""" +
+                            text.joinToString("") { """<p class="reveal-line">${esc(it)}</p>""" } +
+                            """</details>"""
+                    )
+                }
+                "ConfidenceBadge" -> {
+                    // 추정을 사실처럼 보여주지 않는다 (약속 5)
+                    val percent = c["confidence"]?.jsonPrimitive?.content
+                        ?.toDoubleOrNull()?.let { (it * 100).toInt() }
+                    val description = describedBy ?: "추정 정보"
+                    sb.append(
+                        """<p class="confidence-badge" role="note" """ +
+                            """data-component-id="${esc(id)}" """ +
+                            """aria-label="${esc(name)} — 신뢰도 ${percent ?: 0}퍼센트. ${esc(description)}">""" +
+                            """추정 · 신뢰도 ${percent ?: 0}%</p>"""
+                    )
+                }
+                "GlanceCapsule", "List", "Detail", "StepFlow" -> {
+                    val density = c.str("density")
+                    sb.append(
+                        """<section class="pattern-${pattern.lowercase()}" role="region" tabindex="-1" """ +
+                            """aria-label="${esc(name)}" data-component-id="${esc(id)}" """ +
+                            """data-density="${esc(density)}">""" +
+                            """<h3>${esc(name)}</h3>""" +
+                            (describedBy?.let { """<p class="a11y-description">${esc(it)}</p>""" } ?: "") +
+                            text.joinToString("") { """<p class="content-line">${esc(it)}</p>""" } +
+                            """<p class="density-note">${esc(densityNote(density))}</p></section>"""
+                    )
+                }
+                else -> {
+                    // PlanGuard 허용 목록 내 기타 패턴 — 1차 웹 표면에서는 자리표시만
+                    sb.append(
+                        """<section class="pattern-${pattern.lowercase()}" role="region" """ +
+                            """aria-label="${esc(name)}" data-component-id="${esc(id)}">""" +
+                            """${esc(name)}</section>"""
+                    )
+                }
+            }
+        }
+
+        // 수단이 바뀌었으면 알린다. 시각 표현은 그대로 두므로 사용자는 둘 다 쓸 수 있다.
+        val modality = plan.str("modality").ifEmpty { "visual" }
+        if (modality != "visual") {
+            sb.append(
+                """<p class="modality-notice" role="status" aria-live="polite" """ +
+                    """data-modality="${esc(modality)}">""" +
+                    """${esc(modalityLabel(modality))} 안내 중 — 화면 표시도 함께 유지됩니다</p>"""
+            )
+        }
+
+        // 무엇이 관찰되고 있는지는 화면에 상주해야 한다 — 접었다 펴는 정보가 아니다
+        val sensing = (plan["sensing"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        if (sensing.isNotEmpty()) {
+            val entries = sensing.joinToString(", ") { s ->
+                val sources = (s["sources"] as? JsonArray).orEmpty()
+                    .mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }
+                val where = if (sources.isEmpty()) "" else " (${sources.joinToString(", ")})"
+                "${s.str("kind")}$where"
+            }
+            sb.append(
+                """<p class="sensing-disclosure" role="note" """ +
+                    """aria-label="지금 이 화면이 근거로 삼는 센싱: ${esc(entries)}">""" +
+                    """관찰 중 · ${esc(entries)}</p>"""
+            )
+        }
+
+        val adaptation = plan.getValue("adaptation").jsonObject
+        // 자동 변경의 이유는 화면을 보지 않는 사용자에게도 전달되어야 한다 (약속 2).
+        // aria-live로 전환 직후 낭독되게 한다.
+        sb.append(
+            """<div class="explain-undo-chip" role="status" aria-live="polite">""" +
+                """<span class="explanation">${esc(adaptation.str("explanation"))}</span>""" +
+                """<button class="undo" aria-label="원래대로 되돌리기" """ +
+                """data-revert="${esc(adaptation.str("revertToken"))}"""" +
+                (if (observing || !context.connected) """ disabled aria-disabled="true"""" else "") +
+                """>원래대로</button></div>"""
+        )
+
+        sb.append("</div>")
+        return sb.toString()
+    }
+
+    private fun label(componentId: String): String = componentId.substringAfterLast('.')
+
+    private fun modalityLabel(modality: String): String = when (modality) {
+        "speech" -> "음성으로"
+        "audio" -> "소리로"
+        "haptic" -> "진동으로"
+        else -> "화면으로"
+    }
+
+    private fun densityNote(density: String): String = when (density) {
+        "summary" -> "요약 보기"
+        "standard" -> "표준 보기"
+        "detail" -> "상세 보기"
+        else -> ""
+    }
+
+    private fun JsonArray?.orEmpty(): List<kotlinx.serialization.json.JsonElement> =
+        this ?: emptyList()
+
+    private fun JsonObject.str(key: String): String =
+        this[key]?.jsonPrimitive?.content ?: ""
+
+    private fun esc(s: String): String = buildString(s.length) {
+        for (ch in s) when (ch) {
+            '&' -> append("&amp;")
+            '<' -> append("&lt;")
+            '>' -> append("&gt;")
+            '"' -> append("&quot;")
+            '\'' -> append("&#39;")
+            else -> append(ch)
+        }
+    }
+}

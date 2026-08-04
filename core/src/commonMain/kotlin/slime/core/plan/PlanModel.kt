@@ -1,0 +1,142 @@
+package slime.core.plan
+
+import slime.core.policy.Verdict
+
+/** contracts/ui-intent-proposal.schema.json의 도메인 표현 (Planner 입력). */
+data class IntentProposal(
+    val proposalId: String,
+    val taskId: String,
+    val agentId: String,
+    val trustTier: String,
+    val components: List<ProposalComponent>,
+    val preferredDensity: Density = Density.STANDARD,
+    /** 이 작업을 전달해도 되는 수단. 여기 없는 수단으로는 바꾸지 않는다. */
+    val allowedModalities: Set<Modality> = setOf(Modality.VISUAL),
+    val mustShow: List<String> = emptyList(),
+    val mustNotExpose: List<String> = emptyList(),
+    val requiresConfirmation: Boolean = false,
+    val confidence: Double,
+    val expiresAt: String,
+)
+
+data class ProposalComponent(
+    val role: String,
+    val contentRef: String,
+    val actions: List<String> = emptyList(),
+    val risk: String = "low",
+    val privacy: String = "personal",
+    /** 사람이 읽는 이름. 생략하면 role을 쓴다. */
+    val label: String? = null,
+    /** 한 줄 요약. 어느 밀도에서든 보인다. */
+    val summary: String? = null,
+    /** 상세 내용. 요약 밀도에서는 접어 두고 요청 시에만 편다 (ProgressiveReveal). */
+    val details: List<String> = emptyList(),
+    /** 행동 ID → 사람이 읽는 이름. 생략한 행동은 행동 ID를 쓴다. */
+    val actionLabels: Map<String, String> = emptyMap(),
+)
+
+enum class Density(val wire: String) {
+    SUMMARY("summary"), STANDARD("standard"), DETAIL("detail");
+}
+
+/** 출력 수단. contracts/common.schema.json의 modality와 같은 어휘. */
+enum class Modality(val wire: String) {
+    VISUAL("visual"), SPEECH("speech"), AUDIO("audio"), HAPTIC("haptic");
+}
+
+/** 계획 대상 디바이스의 최소 뷰. Capability Registry의 M2 축약형. */
+data class DeviceView(val deviceRef: String, val surface: String)
+
+data class ContextFactView(
+    val factId: String,
+    val kind: String,
+    val value: Any?,
+    val confidence: Double,
+    /** 이 추정을 만든 센서. 사용자에게 무엇이 관찰되고 있는지 밝히는 근거다. */
+    val sources: List<String> = emptyList(),
+    val sensitivity: String = "environmental",
+)
+
+/**
+ * 이 계획이 근거로 삼은 센싱 (제안서 §프라이버시 원칙).
+ *
+ * 화면 형태를 바꿨는지와 무관하게, **수집·사용했다면 밝힌다**.
+ * (형태를 바꿨을 때만 붙는 ConfidenceBadge와는 목적이 다르다.)
+ */
+data class SensingDisclosure(
+    val kind: String,
+    val sources: List<String>,
+    val sensitivity: String,
+)
+
+data class PlanRequest(
+    val taskId: String,
+    val stateVersion: Long,
+    val taskRisk: String,
+    val proposal: IntentProposal,
+    val target: DeviceView,
+    val facts: List<ContextFactView> = emptyList(),
+    val userSettings: Map<String, Any?> = emptyMap(),
+    val emergencyActive: Boolean = false,
+    val trigger: String,
+    val snapshotRef: String,
+)
+
+/** contracts/ui-plan.schema.json의 도메인 표현 (Planner 출력). */
+data class UiPlan(
+    val planId: String,
+    val taskId: String,
+    val stateVersion: Long,
+    val contextFactIds: List<String>,
+    val target: String,
+    /** 이 계획의 주 전달 수단. 시각이 아니어도 시각 표현은 함께 유지된다. */
+    val modality: Modality = Modality.VISUAL,
+    val components: List<PlanComponent>,
+    val trigger: String,
+    val explanation: String,
+    val revertToken: String,
+    val minHoldMs: Int,
+    val gateVersion: String,
+    val verdict: Verdict,
+    val auditRef: String,
+    val sensing: List<SensingDisclosure> = emptyList(),
+)
+
+data class PlanComponent(
+    val componentId: String,
+    val pattern: String,
+    val density: Density? = null,
+    val implementation: String? = null,
+    val actionId: String? = null,
+    val risk: String? = null,
+    /**
+     * 이 컴포넌트가 표시할 실제 텍스트.
+     *
+     * 가려진 컴포넌트(PrivacyVeil)에는 **비어 있어야 한다** — 가림은 화면에서 숨기는 것이
+     * 아니라 내용을 기기로 보내지 않는 것이다.
+     */
+    val text: List<String> = emptyList(),
+    /** ConfidenceBadge가 표시하는 추정 신뢰도(0~1). 추정 기반 컴포넌트에만 있다. */
+    val confidence: Double? = null,
+    val accessibility: Accessibility? = null,
+)
+
+/**
+ * 표현 형태와 분리된 의미 정보 (HIG §10).
+ *
+ * 버튼이든 음성 명령이든 공간 라벨이든 같은 이름·설명을 갖는다.
+ * 렌더러는 이 값을 보조 기술에 그대로 전달해야 한다.
+ */
+data class Accessibility(val name: String, val description: String? = null)
+
+sealed class PlanOutcome {
+    /** 렌더러로 전달 가능한 계획. verdict는 ALLOW(즉시 적용) 또는 REQUIRE_CONFIRMATION(Propose 경로). */
+    data class Planned(val plan: UiPlan) : PlanOutcome()
+
+    /** 모든 후보가 차단됨 — 기존 UI 유지 (상태 머신의 Blocked). deny 전체가 감사 대상. */
+    data class Blocked(
+        val gateVersion: String,
+        val deniedBy: Map<String, String?>,
+        val explanations: List<String>,
+    ) : PlanOutcome()
+}

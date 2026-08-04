@@ -1,0 +1,238 @@
+package slime.renderer.web
+
+import kotlinx.browser.document
+import kotlinx.browser.window
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.w3c.dom.HTMLElement
+import org.w3c.dom.HTMLInputElement
+import slime.core.bus.Envelope
+import slime.core.channel.ChannelState
+import slime.core.channel.EnvelopeChannel
+import slime.core.plan.FocusContinuity
+
+/**
+ * 웹 렌더러 진입점.
+ *
+ * 렌더러는 계획을 세우지 않는다 — Hub가 정책 게이트를 통과시킨 UIPlan을 채널로
+ * 수신해 그리고, 사용자 입력은 봉투로 되돌려 보낸다 (아키텍처 §3 데이터 흐름).
+ */
+private const val DEVICE = "device:web.a"
+private const val WATCH_DEVICE = "device:watch.a"
+
+private object ClientState {
+    var grant: String = "observe"      // Hub의 render.context가 도착하기 전까지는 보수적으로
+    var confirmed: Boolean = false
+    var connected: Boolean = false
+    /** Hub가 인계 토큰으로 돌려준 초점 — 다음 렌더에서 한 번 사용한다. */
+    var pendingFocus: String? = null
+    var lastReportedFocus: String? = null
+    /** 렌더러가 스스로 초점을 옮기는 중 — 사용자가 이동한 것이 아니므로 보고하지 않는다. */
+    var restoringFocus: Boolean = false
+    var currentPlan: JsonObject? = null
+    /** 같은 작업이 배치된 다른 표면의 계획. 이 기기의 것과 섞이지 않게 따로 둔다. */
+    var watchPlan: JsonObject? = null
+    var seq: Int = 0
+    fun nextId(prefix: String) = "web-$prefix-${++seq}"
+}
+
+private lateinit var channel: EnvelopeChannel
+
+private fun log(message: String) {
+    val list = document.getElementById("log") ?: return
+    val item = document.createElement("li")
+    item.textContent = message
+    list.insertBefore(item, list.firstChild)
+    while (list.childElementCount > 40) list.lastElementChild?.let { list.removeChild(it) }
+}
+
+private fun setConnectionState(state: ChannelState) {
+    val badge = document.getElementById("conn") as? HTMLElement ?: return
+    badge.textContent = when (state) {
+        ChannelState.OPEN -> "연결됨"
+        ChannelState.CONNECTING -> "연결 중…"
+        ChannelState.CLOSED -> "끊김 — 재접속 대기"
+    }
+    badge.className = "conn-${state.name.lowercase()}"
+}
+
+private fun send(type: String, data: JsonObject) {
+    channel.send(
+        Envelope(
+            id = ClientState.nextId(type.substringAfterLast('.')),
+            type = type,
+            source = "renderer.web",
+            taskId = "trip.plan.seoul",
+            data = data,
+        )
+    )
+}
+
+private fun renderCurrent() {
+    val app = document.getElementById("app") as? HTMLElement ?: return
+    val plan = ClientState.currentPlan ?: return
+
+    // 인계로 돌아온 자리가 있으면 그것을 쓰고, 없으면 지금 초점을 기억한다.
+    // (기기를 떠나 있는 동안에는 이 기기의 activeElement가 자리를 알지 못한다)
+    val previousFocus = ClientState.pendingFocus
+        ?: (document.activeElement as? HTMLElement)?.getAttribute("data-component-id")
+    ClientState.pendingFocus = null
+
+    app.innerHTML = HtmlRenderer.render(
+        plan,
+        RenderContext(DEVICE, ClientState.grant, ClientState.confirmed, ClientState.connected),
+    )
+    wire(app)
+    restoreFocus(app, previousFocus)
+}
+
+/** 알림 면은 조작할 수 없다 — observe로 그려 이 기기가 주 기기가 아님을 드러낸다. */
+private fun renderWatch() {
+    val pane = document.getElementById("watch") as? HTMLElement ?: return
+    val plan = ClientState.watchPlan ?: return
+    pane.innerHTML = HtmlRenderer.render(
+        plan,
+        RenderContext(WATCH_DEVICE, "observe", confirmed = true, connected = ClientState.connected),
+    )
+}
+
+/** 자동 적응이 키보드 사용자의 자리를 빼앗지 않게 한다 (HIG §10). */
+private fun restoreFocus(app: HTMLElement, previousFocus: String?) {
+    // 비활성 요소는 초점을 받지 못한다 — 후보에서 빼야 상위 컴포넌트로 올라간다.
+    // (observe로 전환되면 행동이 비활성화되므로 이 경로가 실제로 쓰인다)
+    val available = app.querySelectorAll("[data-component-id]").asList()
+        .mapNotNull { it as? HTMLElement }
+        .filterNot { it.hasAttribute("disabled") }
+        .mapNotNull { it.getAttribute("data-component-id") }
+
+    val target = FocusContinuity.nextFocus(previousFocus, available)
+    val element = target?.let {
+        app.querySelector("[data-component-id=\"$it\"]") as? HTMLElement
+    }
+    // 복원 중의 focusin은 사용자의 이동이 아니다 — Hub에 보고하면 원래 자리를 덮어쓴다
+    ClientState.restoringFocus = true
+    when {
+        element != null -> element.focus()
+        // 되돌릴 자리가 없으면 최소한 화면 컨테이너까지만 올린다 — 문서 처음으로 튕기지 않게
+        previousFocus != null -> (app.querySelector(".ui-plan") as? HTMLElement)?.focus()
+    }
+    ClientState.restoringFocus = false
+}
+
+private fun wire(app: HTMLElement) {
+    app.querySelectorAll(".semantic-action").asList().forEach { node ->
+        (node as HTMLElement).addEventListener("click", {
+            val actionId = node.getAttribute("data-action-id") ?: return@addEventListener
+            log("행동 실행: $actionId")
+            send("slime.user.action", buildJsonObject { put("actionId", JsonPrimitive(actionId)) })
+        })
+    }
+    (app.querySelector(".undo") as? HTMLElement)?.addEventListener("click", {
+        log("Undo 요청 전송")
+        send("slime.user.override", buildJsonObject { put("action", JsonPrimitive("undo")) })
+        (document.getElementById("toggle-walking") as? HTMLInputElement)?.checked = false
+    })
+    (app.querySelector("[data-takeover]") as? HTMLElement)?.addEventListener("click", {
+        log("가져오기 요청 전송")
+        send("slime.user.override", buildJsonObject { put("action", JsonPrimitive("takeover")) })
+        (document.getElementById("toggle-observe") as? HTMLInputElement)?.checked = false
+    })
+    (app.querySelector("[data-confirm]") as? HTMLElement)?.addEventListener("click", {
+        log("승인 전송")
+        send("slime.user.override", buildJsonObject { put("action", JsonPrimitive("confirm")) })
+    })
+}
+
+private fun onEnvelope(envelope: Envelope) {
+    val data = envelope.data as? JsonObject
+    when (envelope.type) {
+        "slime.render.context" -> {
+            ClientState.grant = data?.str("grant") ?: ClientState.grant
+            ClientState.confirmed = data?.str("confirmed")?.toBooleanStrictOrNull() ?: false
+            data?.str("restoreFocus")?.let {
+                ClientState.pendingFocus = it
+                log("인계된 초점 복귀: $it")
+            }
+        }
+        "slime.ui-plan" -> {
+            // 계획은 각각 자기 기기를 향한다 — 대상으로 갈라 보낸다
+            when (data?.str("target")) {
+                WATCH_DEVICE -> {
+                    ClientState.watchPlan = data
+                    renderWatch()
+                }
+                DEVICE -> {
+                    ClientState.currentPlan = data
+                    log("계획 수신: ${data.str("planId")}")
+                    renderCurrent()
+                }
+            }
+        }
+        "slime.ui-distribution" -> {
+            val roles = (data?.get("assignments") as? kotlinx.serialization.json.JsonArray)
+                ?.mapNotNull { it as? JsonObject }
+                ?.joinToString(", ") { "${it.str("surface")}:${it.str("role")}" }
+            log("배치 수신: $roles")
+        }
+        "slime.ui-blocked" -> {
+            ClientState.currentPlan = null
+            val app = document.getElementById("app") as? HTMLElement
+            app?.innerHTML = """<div class="plan-rejected" role="alert">""" +
+                "<strong>정책 차단 — 기존 UI 유지</strong><p>${data?.str("explanations") ?: ""}</p></div>"
+            log("차단 수신")
+        }
+    }
+}
+
+private fun bindToggle(id: String, type: String, key: String) {
+    (document.getElementById(id) as? HTMLInputElement)?.addEventListener("change", { event ->
+        val checked = (event.target as HTMLInputElement).checked
+        send(type, buildJsonObject { put(key, JsonPrimitive(checked)) })
+        log("$key = $checked 전송")
+    })
+}
+
+fun main() {
+    if (js("typeof document === 'undefined'") as Boolean) return
+
+    val scheme = if (window.location.protocol == "https:") "wss" else "ws"
+    val ws = WebSocketChannel("$scheme://${window.location.host}/channel")
+    channel = ws
+    ws.onState { state ->
+        setConnectionState(state)
+        log("채널 상태: ${state.name}")
+        ClientState.connected = state == ChannelState.OPEN
+        renderCurrent() // 끊기면 조작을 막고, 다시 붙으면 되살린다
+        renderWatch()
+    }
+    ws.onEnvelope(::onEnvelope)
+    ws.connect()
+
+    // 이 기기의 자리를 Hub에 알려 둔다 — 인계 시 토큰에 실려 다음 기기로 간다
+    document.addEventListener("focusin", { event ->
+        val id = (event.target as? HTMLElement)?.getAttribute("data-component-id")
+        if (!ClientState.restoringFocus && id != null && id != ClientState.lastReportedFocus) {
+            ClientState.lastReportedFocus = id
+            send("slime.render.focus", buildJsonObject { put("componentId", JsonPrimitive(id)) })
+        }
+    })
+
+    bindToggle("toggle-walking", "slime.context.fact", "walking")
+    bindToggle("toggle-uncertain", "slime.context.fact", "uncertain")
+    bindToggle("toggle-bystander", "slime.context.fact", "bystander")
+    bindToggle("toggle-onehand", "slime.context.fact", "oneHand")
+    bindToggle("toggle-eyesbusy", "slime.context.fact", "eyesBusy")
+    bindToggle("toggle-loud", "slime.context.fact", "loud")
+    bindToggle("toggle-observe", "slime.user.setting", "observing")
+    bindToggle("toggle-risk", "slime.user.setting", "highRisk")
+    bindToggle("toggle-lock", "slime.user.setting", "layoutLock")
+}
+
+private fun JsonObject.str(key: String): String? =
+    runCatching { this[key]?.jsonPrimitive?.content }.getOrNull()
+
+private fun org.w3c.dom.NodeList.asList(): List<org.w3c.dom.Node> =
+    (0 until length).mapNotNull { item(it) }

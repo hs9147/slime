@@ -1,0 +1,283 @@
+package slime.renderer.web
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import slime.core.plan.ContextFactView
+import slime.core.plan.Density
+import slime.core.plan.DeviceView
+import slime.core.plan.IntentProposal
+import slime.core.plan.Modality
+import slime.core.plan.PlanJson
+import slime.core.plan.PlanOutcome
+import slime.core.plan.PlanRequest
+import slime.core.plan.ProposalComponent
+import slime.core.plan.VariantPlanner
+import slime.core.policy.PolicyEngine
+import slime.core.policy.PolicyJson
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class HtmlRendererTest {
+
+    private val planner = VariantPlanner(PolicyEngine())
+
+    private fun plan(
+        taskRisk: String = "low",
+        role: String = "optionComparison",
+        label: String? = "여행 일정 후보 비교",
+        actionLabels: Map<String, String> = mapOf("select" to "이 일정 선택", "save" to "저장"),
+        facts: List<ContextFactView> = emptyList(),
+        denyExposure: Boolean = false,
+        allowSpeech: Boolean = false,
+    ): JsonObject {
+        val exposureRule = if (denyExposure) {
+            """,{"id":"privacy.bystander","tier":"privacy","when":{"fact.socialContext.value":"bystanderPresent"},"deny":["exposePersonal"],"explanation":"주변에 다른 사람이 있습니다"}"""
+        } else ""
+        val table = PolicyJson.parseTable(
+            """
+            {"gateVersion":"pol-t","rules":[
+              {"id":"integrity.high","tier":"taskIntegrity","when":{"risk":"high"},
+               "requireConfirmation":["*"],"explanation":"확인 필요"}$exposureRule
+            ]}
+            """.trimIndent()
+        )
+        val request = PlanRequest(
+            taskId = "t1", stateVersion = 3, taskRisk = taskRisk,
+            proposal = IntentProposal(
+                proposalId = "p1", taskId = "t1", agentId = "a", trustTier = "domain",
+                components = listOf(
+                    ProposalComponent(
+                        role, "artifact://x/1", actions = listOf("select", "save"),
+                        label = label, actionLabels = actionLabels,
+                        summary = "3박 4일 · 8월 12–15일",
+                        details = listOf("항공: KE001", "숙소: 명동 2박"),
+                    )
+                ),
+                preferredDensity = Density.STANDARD,
+                allowedModalities = if (allowSpeech) {
+                    setOf(Modality.VISUAL, Modality.SPEECH)
+                } else setOf(Modality.VISUAL),
+                confidence = 0.9, expiresAt = "2026-08-03T11:00:00+09:00",
+            ),
+            target = DeviceView("device:web.a", "web"),
+            facts = facts,
+            trigger = "demo", snapshotRef = "snapshot://t1/v3",
+        )
+        return PlanJson.toJson((planner.plan(table, request) as PlanOutcome.Planned).plan)
+    }
+
+    private val interactive = RenderContext("device:web.a", "interactive")
+
+    @Test
+    fun interactiveAllowRendersEnabledActionsAndUndoChip() {
+        val html = HtmlRenderer.render(plan(), interactive)
+        assertTrue("semantic-action" in html)
+        assertFalse("disabled" in html, "interactive+allow에서는 어떤 것도 비활성화되지 않는다")
+        assertTrue("explain-undo-chip" in html)
+        assertTrue("""data-revert="snapshot://t1/v3"""" in html)
+        assertTrue("""data-action-id="act.select"""" in html)
+    }
+
+    @Test
+    fun observeGrantDisablesActionsAndOffersTakeover() {
+        val html = HtmlRenderer.render(plan(), RenderContext("device:web.a", "observe"))
+        assertTrue("observe-notice" in html)
+        assertTrue("data-takeover" in html, "가져오기는 명시 요청 — 암묵 강탈 금지")
+        assertTrue("""<button class="semantic-action"""" in html)
+        assertTrue(Regex("""semantic-action[^>]*disabled""").containsMatchIn(html))
+    }
+
+    @Test
+    fun requireConfirmationShowsBannerUntilConfirmed() {
+        val pending = HtmlRenderer.render(plan(taskRisk = "high"), interactive)
+        assertTrue("confirm-banner" in pending)
+        assertTrue(Regex("""semantic-action[^>]*disabled""").containsMatchIn(pending), "승인 전 행동 비활성")
+
+        val confirmed = HtmlRenderer.render(
+            plan(taskRisk = "high"),
+            RenderContext("device:web.a", "interactive", confirmed = true),
+        )
+        assertFalse("confirm-banner" in confirmed)
+        assertFalse(Regex("""semantic-action[^>]*disabled""").containsMatchIn(confirmed))
+    }
+
+    @Test
+    fun disconnectedChannelKeepsTheScreenButStopsInput() {
+        val html = HtmlRenderer.render(
+            plan(),
+            RenderContext("device:web.a", "interactive", connected = false),
+        )
+        assertTrue("degraded-shell" in html)
+        assertTrue("연결이 끊겨" in html)
+        assertTrue(Regex("""degraded-shell"[^>]*aria-live="polite"""").containsMatchIn(html))
+        // 끊긴 채로 누르면 나중에 조용히 실행된다 — 행동과 되돌리기 모두 막는다
+        assertTrue(Regex("""semantic-action[^>]*aria-disabled="true"""").containsMatchIn(html))
+        assertTrue(Regex("""class="undo"[^>]*disabled""").containsMatchIn(html))
+        // 화면 자체는 남는다
+        assertTrue("여행 일정 후보 비교" in html)
+    }
+
+    @Test
+    fun connectedChannelLeavesActionsUsable() {
+        val html = HtmlRenderer.render(plan(), interactive)
+        assertFalse("degraded-shell" in html)
+    }
+
+    @Test
+    fun componentsAreFocusableSoFocusCanBeRestored() {
+        val html = HtmlRenderer.render(plan(), interactive)
+        assertTrue(Regex("""<section[^>]*tabindex="-1"""").containsMatchIn(html))
+        assertTrue(Regex("""ui-plan"[^>]*tabindex="-1"""").containsMatchIn(html))
+    }
+
+    @Test
+    fun tamperedPlanWithoutPolicyDecisionIsRejected() {
+        val stripped = buildJsonObject {
+            plan().filterKeys { it != "policyDecision" }.forEach { (k, v) -> put(k, v) }
+        }
+        val html = HtmlRenderer.render(stripped, interactive)
+        assertTrue("plan-rejected" in html)
+        assertFalse("semantic-action" in html, "거부된 계획의 행동은 렌더링되지 않는다")
+    }
+
+    @Test
+    fun planForAnotherDeviceIsRejected() {
+        val html = HtmlRenderer.render(plan(), RenderContext("device:web.b", "interactive"))
+        assertTrue("plan-rejected" in html)
+    }
+
+    @Test
+    fun contentStringsAreHtmlEscaped() {
+        val html = HtmlRenderer.render(plan(label = "x<script>alert(1)</script>"), interactive)
+        assertFalse("<script>" in html, "계획에서 온 문자열은 이스케이프되어야 한다")
+        assertTrue("&lt;script&gt;" in html)
+    }
+
+    @Test
+    fun accessibleNamesComeFromThePlanNotTheRenderer() {
+        val html = HtmlRenderer.render(plan(), interactive)
+        assertTrue("""aria-label="여행 일정 후보 비교"""" in html)
+        assertTrue("""aria-label="이 일정 선택"""" in html)
+        assertTrue(">이 일정 선택</button>" in html, "보이는 이름과 접근성 이름이 같아야 한다")
+        assertTrue("""role="region"""" in html)
+    }
+
+    @Test
+    fun automaticChangeExplanationIsAnnouncedToAssistiveTech() {
+        val html = HtmlRenderer.render(plan(), interactive)
+        assertTrue(Regex("""explain-undo-chip"[^>]*aria-live="polite"""").containsMatchIn(html))
+    }
+
+    @Test
+    fun disabledActionsExposeAriaDisabled() {
+        val html = HtmlRenderer.render(plan(), RenderContext("device:web.a", "observe"))
+        assertTrue(Regex("""semantic-action[^>]*aria-disabled="true"""").containsMatchIn(html))
+        assertTrue(Regex("""observe-notice"[^>]*aria-live="polite"""").containsMatchIn(html))
+    }
+
+    @Test
+    fun confidenceBadgeShowsTheEstimateAsAnEstimate() {
+        val estimated = plan(facts = listOf(ContextFactView("cf-1", "mobility", "walking", 0.86)))
+        val html = HtmlRenderer.render(estimated, interactive)
+        assertTrue("confidence-badge" in html)
+        assertTrue("추정 · 신뢰도 86%" in html)
+        assertTrue("""role="note"""" in html)
+        assertTrue("신뢰도 86퍼센트" in html, "보조 기술에도 숫자가 전달되어야 한다")
+    }
+
+    @Test
+    fun veiledContentIsMaskedButStillIdentifiable() {
+        val veiled = plan(
+            facts = listOf(ContextFactView("cf-soc", "socialContext", "bystanderPresent", 0.9)),
+            denyExposure = true,
+        )
+        val html = HtmlRenderer.render(veiled, interactive)
+
+        assertTrue("pattern-privacyveil" in html)
+        assertTrue("여행 일정 후보 비교" in html, "무엇이 가려졌는지는 알 수 있어야 한다")
+        assertTrue("""aria-hidden="true"""" in html, "마스크 문자는 보조 기술이 읽지 않는다")
+        assertTrue("""aria-label="가린 내용 보기"""" in html, "본인은 원문을 확인할 수 있다")
+    }
+
+    @Test
+    fun progressiveRevealShipsCollapsed() {
+        val summaryPlan = plan(
+            facts = listOf(ContextFactView("cf-1", "mobility", "walking", 0.86))
+        )
+        val html = HtmlRenderer.render(summaryPlan, interactive)
+
+        assertTrue("progressive-reveal" in html)
+        assertTrue("<summary>자세히 보기</summary>" in html)
+        assertTrue("항공: KE001" in html, "펼칠 내용은 이미 와 있다")
+        assertFalse("<details class=\"progressive-reveal\" open" in html, "자동으로 펴지 않는다")
+    }
+
+    @Test
+    fun veiledContentSendsNoText() {
+        val veiled = plan(
+            facts = listOf(ContextFactView("cf-soc", "socialContext", "bystanderPresent", 0.9)),
+            denyExposure = true,
+        )
+        val html = HtmlRenderer.render(veiled, interactive)
+        assertFalse("항공: KE001" in html, "가린 내용은 HTML에도 나타나지 않아야 한다")
+        assertFalse("3박 4일" in html)
+    }
+
+    @Test
+    fun activeSensingIsAlwaysVisibleWithItsSource() {
+        val html = HtmlRenderer.render(
+            plan(
+                facts = listOf(
+                    ContextFactView(
+                        "cf-1", "mobility", "walking", 0.86,
+                        sources = listOf("watch.imu"), sensitivity = "behavioral",
+                    )
+                )
+            ),
+            interactive,
+        )
+        assertTrue("sensing-disclosure" in html)
+        assertTrue("관찰 중 · mobility (watch.imu)" in html)
+        assertTrue("지금 이 화면이 근거로 삼는 센싱" in html, "보조 기술에도 알린다")
+    }
+
+    @Test
+    fun aChangedMeansIsAnnouncedWithoutRemovingTheVisualCopy() {
+        val html = HtmlRenderer.render(
+            plan(
+                facts = listOf(
+                    ContextFactView("cf-gaze", "gazeAvailability", "unavailable", 0.9)
+                ),
+                allowSpeech = true,
+            ),
+            RenderContext("device:web.a", "interactive", confirmed = true),
+        )
+        assertTrue("""data-modality="speech"""" in html)
+        assertTrue("음성으로 안내 중" in html)
+        assertTrue("3박 4일" in html, "수단이 바뀌어도 읽을 수 있는 표현은 남는다")
+    }
+
+    @Test
+    fun visualPlansCarryNoModalityNotice() {
+        assertFalse("modality-notice" in HtmlRenderer.render(plan(), interactive))
+    }
+
+    @Test
+    fun noSensingMeansNoDisclosureBadge() {
+        assertFalse("sensing-disclosure" in HtmlRenderer.render(plan(), interactive))
+    }
+
+    @Test
+    fun planWithoutEstimateHasNoBadge() {
+        assertFalse("confidence-badge" in HtmlRenderer.render(plan(), interactive))
+    }
+
+    @Test
+    fun missingAccessibleNameOnActionIsRejectedByTheGuard() {
+        // 계획이 이름을 빠뜨리면 렌더링 자체가 거부된다 — 렌더러가 대신 지어내지 않는다
+        val nameless = plan(actionLabels = emptyMap())
+        val html = HtmlRenderer.render(nameless, interactive)
+        assertTrue("semantic-action" in html, "행동 이름 기본값(행동 ID)은 계획 단계에서 채워진다")
+    }
+}

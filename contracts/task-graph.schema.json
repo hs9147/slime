@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slime.dev/contracts/v1/task-graph.schema.json",
+  "title": "TaskGraph",
+  "description": "장치 독립적 작업 그래프. Hub가 권위 사본을 보유하며 version은 단조 증가한다 (아키텍처 원칙 P1).",
+  "type": "object",
+  "properties": {
+    "specVersion": {
+      "type": "string",
+      "pattern": "^slime\\.task-graph/1\\.[0-9]+$"
+    },
+    "taskId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": { "$ref": "common.schema.json#/$defs/stateVersion" },
+    "intent": {
+      "type": "string",
+      "minLength": 1
+    },
+    "risk": { "$ref": "common.schema.json#/$defs/riskLevel" },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/taskNode" }
+    },
+    "owner": {
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1 },
+        "activeDevice": { "$ref": "common.schema.json#/$defs/deviceRef" }
+      },
+      "required": ["userId"],
+      "additionalProperties": false
+    },
+    "accessibilityProfile": { "type": "string" },
+    "createdBy": {
+      "type": "string",
+      "description": "생성 주체. 에이전트인 경우 agent: 접두사."
+    }
+  },
+  "required": ["specVersion", "taskId", "version", "intent", "risk", "nodes", "owner"],
+  "additionalProperties": false,
+  "$defs": {
+    "taskNode": {
+      "type": "object",
+      "properties": {
+        "nodeId": { "type": "string", "minLength": 1 },
+        "kind": {
+          "type": "string",
+          "enum": ["review", "compose", "confirm", "monitor", "select", "input"]
+        },
+        "state": {
+          "type": "string",
+          "enum": ["pending", "active", "done", "suspended", "failed"]
+        },
+        "requires": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "payloadRef": { "$ref": "common.schema.json#/$defs/artifactRef" },
+        "risk": { "$ref": "common.schema.json#/$defs/riskLevel" }
+      },
+      "required": ["nodeId", "kind", "state"],
+      "additionalProperties": false
+    }
+  }
+}

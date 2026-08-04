@@ -1,0 +1,129 @@
+package slime.core.plan
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * 렌더러 측 최후 방어선 (아키텍처 P3·P5의 이중 방어).
+ *
+ * 모든 디바이스 렌더러(웹·워치·폴더블·iOS)는 수신한 UIPlan을 렌더링하기 전에
+ * 이 검증을 통과시켜야 한다. Hub가 오작동하거나 채널이 오염되어도, 정책 판정과
+ * 복귀 토큰이 없는 계획은 디바이스에서 거부된다.
+ */
+object PlanGuard {
+
+    /** 1차 컴포넌트 라이브러리 — 이 밖의 패턴은 렌더링을 거부한다 (악성 UI 인젝션 방어). */
+    val KNOWN_PATTERNS: Set<String> = setOf(
+        "SemanticAction", "GlanceCapsule", "ProgressiveReveal", "PrivacyVeil",
+        "DeviceHandoff", "SplitAttentionGuard", "ConfidenceBadge", "ExplainUndoChip",
+        "DegradedModeShell", "List", "Detail", "StepFlow",
+    )
+
+    private val SPEC_VERSION = Regex("^slime\\.ui-plan/1\\.[0-9]+$")
+
+    sealed class Result {
+        /** verdict는 allow 또는 requireConfirmation — deny는 여기 도달할 수 없다. */
+        data class Accepted(val verdict: String, val plan: JsonObject) : Result()
+        data class Rejected(val reasons: List<String>) : Result()
+    }
+
+    fun validate(plan: JsonObject, expectedDevice: String? = null): Result {
+        val reasons = mutableListOf<String>()
+
+        val spec = plan.str("specVersion")
+        if (spec == null || !SPEC_VERSION.matches(spec)) {
+            reasons += "specVersion이 slime.ui-plan/1.x가 아님: $spec"
+        }
+
+        val decision = plan["policyDecision"] as? JsonObject
+        val verdict = decision?.str("verdict")
+        when {
+            decision == null -> reasons += "policyDecision 없음 — 게이트를 거치지 않은 계획"
+            verdict !in setOf("allow", "requireConfirmation") ->
+                reasons += "허용되지 않는 verdict: $verdict"
+            decision.str("gateVersion").isNullOrEmpty() -> reasons += "gateVersion 없음"
+        }
+
+        val adaptation = plan["adaptation"] as? JsonObject
+        when {
+            adaptation == null -> reasons += "adaptation 없음"
+            adaptation.str("revertToken").isNullOrEmpty() ->
+                reasons += "revertToken 없음 — 복귀 불가능한 자동 변경은 금지 (P5)"
+            adaptation.str("explanation").isNullOrEmpty() ->
+                reasons += "explanation 없음 — 이유 없는 자동 변경은 금지"
+        }
+
+        val components = runCatching { plan["components"]?.jsonArray }.getOrNull()
+        if (components.isNullOrEmpty()) {
+            reasons += "components 비어 있음"
+        } else {
+            components.forEachIndexed { i, el ->
+                val component = runCatching { el.jsonObject }.getOrNull()
+                val pattern = component?.str("pattern")
+                if (pattern !in KNOWN_PATTERNS) {
+                    reasons += "components[$i]: 허용 목록 밖의 패턴 '$pattern'"
+                }
+                // 행동은 이름이 없으면 보조 기술로 조작할 수 없다 (HIG §10)
+                if (pattern == "SemanticAction") {
+                    val name = (component?.get("accessibility") as? JsonObject)?.str("name")
+                    if (name.isNullOrEmpty()) {
+                        reasons += "components[$i]: SemanticAction에 accessibility.name 없음"
+                    }
+                }
+                // 신뢰도 없는 추정 배지는 "추정"이라는 말만 남기고 정보를 주지 않는다
+                if (pattern == "ConfidenceBadge" && component?.get("confidence") == null) {
+                    reasons += "components[$i]: ConfidenceBadge에 confidence 없음"
+                }
+                val textCount = runCatching { (component?.get("text") as? JsonArray)?.size }
+                    .getOrNull() ?: 0
+                // 내용을 그대로 실어 보내면 화면에서 가려도 기기에 도착한 것이다
+                if (pattern == "PrivacyVeil" && textCount > 0) {
+                    reasons += "components[$i]: PrivacyVeil이 내용을 싣고 있음 — 가림이 아니다"
+                }
+                // 펼칠 것이 없는 공개 컴포넌트는 빈 서랍이다
+                if (pattern == "ProgressiveReveal" && textCount == 0) {
+                    reasons += "components[$i]: ProgressiveReveal에 펼칠 text 없음"
+                }
+            }
+        }
+
+        // 수단을 바꿔도 시각 표현은 남겨야 한다 — 하나의 감각만 강요하지 않는다 (HIG §10).
+        val modality = plan.str("modality") ?: "visual"
+        if (modality != "visual") {
+            val hasVisualText = runCatching {
+                plan["components"]?.jsonArray?.any { el ->
+                    ((el.jsonObject["text"]) as? JsonArray)?.isNotEmpty() == true
+                }
+            }.getOrNull() ?: false
+            if (!hasVisualText) {
+                reasons += "modality=${modality}에 시각 표현이 없음 — 대체 수단이 아니라 유일 수단이 된다"
+            }
+        }
+
+        // 센싱을 근거로 삼았다면 무엇을 썼는지 밝혀야 한다 (제안서 §프라이버시 원칙).
+        // 밝히지 않은 계획은 사용자가 관찰 사실을 알 방법이 없으므로 거부한다.
+        val usedFacts = runCatching {
+            ((plan["basedOn"] as? JsonObject)?.get("contextFacts") as? JsonArray)?.size
+        }.getOrNull() ?: 0
+        val disclosed = runCatching { (plan["sensing"] as? JsonArray)?.size }.getOrNull() ?: 0
+        if (usedFacts > 0 && disclosed == 0) {
+            reasons += "센싱을 근거로 삼았으나 sensing 공개가 없음 — 관찰 사실을 숨긴 계획"
+        }
+
+        if (expectedDevice != null) {
+            val target = plan.str("target")
+            if (target != expectedDevice) {
+                reasons += "다른 장치의 계획: target=$target, 이 장치=$expectedDevice (혼동 공격 방어)"
+            }
+        }
+
+        return if (reasons.isEmpty()) Result.Accepted(verdict!!, plan)
+        else Result.Rejected(reasons)
+    }
+
+    private fun JsonObject.str(key: String): String? =
+        runCatching { this[key]?.jsonPrimitive?.content }.getOrNull()
+}

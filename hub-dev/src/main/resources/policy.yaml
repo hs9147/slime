@@ -1,0 +1,53 @@
+# 개발용 Hub의 정책 소스. 컴파일된 테이블만 평가기로 넘어간다 (아키텍처 §5.1).
+gateVersion: pol-hub-dev
+
+rules:
+  - id: acc.layout-stability
+    tier: accessibility
+    when:
+      userSetting.layoutStabilityLock: true
+    deny: [reposition, densityChange]
+    allow: [contentUpdate]
+    explanation: "레이아웃 고정 설정이 켜져 있습니다"
+
+  # 판단이 불확실하면 고위험 작업의 변경을 아예 보류한다 (HIG §9).
+  # 아래 확인 규칙보다 먼저 선언해 같은 계층 안에서 우선한다.
+  - id: trust.low-confidence-high-risk
+    tier: taskIntegrity
+    when:
+      risk: high
+      fact.mobility.confidence: "<= 0.6"
+    deny: ["*"]
+    explanation: "상황 판단이 불확실해 변경을 보류했습니다"
+
+  - id: integrity.high-risk-confirm
+    tier: taskIntegrity
+    when:
+      risk: high
+    requireConfirmation: ["*"]
+    explanation: "고위험 작업의 변경은 확인이 필요합니다"
+
+  - id: privacy.public-display
+    tier: privacy
+    when:
+      surface: publicDisplay
+    deny: [exposePersonal]
+    explanation: "공용 화면에는 개인 정보를 표시하지 않습니다"
+
+  - id: privacy.bystander
+    tier: privacy
+    when:
+      fact.socialContext.value: bystanderPresent
+      fact.socialContext.confidence: ">= 0.7"
+    deny: [exposePersonal]
+    explanation: "주변에 다른 사람이 있어 개인 내용을 가렸습니다"
+
+  # 수단을 바꾸는 것은 큰 변화다 — 화면을 볼 수 없다고 판단될 때만, 그것도 확인을 받고 바꾼다.
+  # (걷기는 정보량을 줄일 이유이지 수단을 바꿀 이유가 아니므로 여기 없다.)
+  - id: ctx.hands-free-voice
+    tier: contextOpt
+    when:
+      fact.gazeAvailability.value: unavailable
+      fact.gazeAvailability.confidence: ">= 0.7"
+    requireConfirmation: [modalityChange]
+    explanation: "화면을 볼 수 없어 보입니다 — 음성 전환을 제안합니다"

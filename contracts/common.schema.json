@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slime.dev/contracts/v1/common.schema.json",
+  "title": "SLIME 공통 타입 정의",
+  "$defs": {
+    "riskLevel": {
+      "type": "string",
+      "enum": ["low", "medium", "high"]
+    },
+    "privacyLevel": {
+      "type": "string",
+      "enum": ["public", "personal", "restricted"]
+    },
+    "sensitivity": {
+      "type": "string",
+      "enum": ["environmental", "behavioral", "biometric", "social"]
+    },
+    "modality": {
+      "type": "string",
+      "enum": ["visual", "speech", "audio", "haptic"]
+    },
+    "density": {
+      "type": "string",
+      "enum": ["summary", "standard", "detail"]
+    },
+    "adaptationLevel": {
+      "type": "string",
+      "enum": ["fixed", "responsive", "adaptive", "fluid", "generative"]
+    },
+    "surface": {
+      "type": "string",
+      "enum": ["watch", "foldable", "glasses", "phone", "web", "publicDisplay", "drivingHUD"]
+    },
+    "deviceRef": {
+      "type": "string",
+      "pattern": "^device:[A-Za-z0-9._-]+$"
+    },
+    "agentRef": {
+      "type": "string",
+      "pattern": "^agent:[A-Za-z0-9._-]+(@[A-Za-z0-9.]+)?$"
+    },
+    "artifactRef": {
+      "type": "string",
+      "pattern": "^artifact://.+$"
+    },
+    "snapshotRef": {
+      "type": "string",
+      "pattern": "^snapshot://.+$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "stateVersion": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "componentPattern": {
+      "type": "string",
+      "enum": [
+        "SemanticAction",
+        "GlanceCapsule",
+        "ProgressiveReveal",
+        "PrivacyVeil",
+        "DeviceHandoff",
+        "SplitAttentionGuard",
+        "ConfidenceBadge",
+        "ExplainUndoChip",
+        "DegradedModeShell",
+        "List",
+        "Detail",
+        "StepFlow"
+      ]
+    }
+  }
+}

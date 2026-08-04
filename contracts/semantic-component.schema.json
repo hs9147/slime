@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slime.dev/contracts/v1/semantic-component.schema.json",
+  "title": "SemanticComponent",
+  "description": "장치 독립적 의미·행동을 가진 컴포넌트 정의(Semantic Interaction Unit). adaptationCeiling이 생성·변형 가능 범위를 제한한다.",
+  "type": "object",
+  "properties": {
+    "specVersion": {
+      "type": "string",
+      "pattern": "^slime\\.semantic-component/1\\.[0-9]+$"
+    },
+    "componentId": { "type": "string", "minLength": 1 },
+    "semanticRole": { "type": "string", "minLength": 1 },
+    "intent": { "type": "string" },
+    "content": { "type": "object" },
+    "requiredStates": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "adaptationCeiling": { "$ref": "common.schema.json#/$defs/adaptationLevel" },
+    "allowedModalities": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "anyOf": [
+          { "$ref": "common.schema.json#/$defs/modality" },
+          { "const": "speechWithVisualConfirmation" }
+        ]
+      }
+    },
+    "forbiddenSurfaces": {
+      "type": "array",
+      "items": { "$ref": "common.schema.json#/$defs/surface" }
+    },
+    "confirmationPolicy": {
+      "type": "object",
+      "properties": {
+        "explicit": { "type": "boolean" },
+        "biometric": { "type": "boolean" },
+        "doubleCheckFields": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "accessibility": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "alternatives": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["specVersion", "componentId", "semanticRole", "adaptationCeiling", "allowedModalities", "accessibility"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "description": "고위험 컴포넌트는 생성형 재구성 금지: risk 개념은 semanticRole 규약으로 표현되므로, highRisk* 역할은 adaptationCeiling이 adaptive 이하여야 한다.",
+      "if": {
+        "properties": { "semanticRole": { "pattern": "^highRisk" } },
+        "required": ["semanticRole"]
+      },
+      "then": {
+        "properties": {
+          "adaptationCeiling": { "enum": ["fixed", "responsive", "adaptive"] }
+        }
+      }
+    }
+  ]
+}
