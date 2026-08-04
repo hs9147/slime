@@ -259,7 +259,8 @@ class ChannelProtocolTest {
 
         val watchPlan = plans.last().obj()
         val patterns = watchPlan["components"]!!.jsonArray.map { it.jsonObject.str("pattern") }
-        assertTrue(patterns.all { it == "GlanceCapsule" }, "알림 면은 글랜서블 표현만 쓴다: $patterns")
+        // 두 에이전트가 제안해도 손목에는 한 장만 오고, 나머지는 넘겼다고 알린다
+        assertEquals(listOf("GlanceCapsule", "DeviceHandoff"), patterns)
         assertTrue(
             patterns.none { it == "SemanticAction" },
             "알림 면에는 누를 수 없는 행동을 싣지 않는다",

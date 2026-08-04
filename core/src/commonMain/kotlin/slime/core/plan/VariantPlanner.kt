@@ -223,7 +223,11 @@ class VariantPlanner(
         veiled: Boolean,
     ): List<PlanComponent> {
         val components = mutableListOf<PlanComponent>()
-        for (c in proposal.components) {
+        // 에이전트가 늘어도 손목이 넓어지지는 않는다. 표면이 감당할 만큼만 싣는다.
+        val shown = proposal.components.take(componentBudget(surface))
+        val withheld = proposal.components.size - shown.size
+
+        for (c in shown) {
             val hide = veiled && c.privacy != "public"
             val contentPattern = when {
                 hide -> "PrivacyVeil"
@@ -287,7 +291,31 @@ class VariantPlanner(
                 )
             }
         }
+
+        // 조용히 자르면 사용자는 무언가 빠진 줄도 모른다 — 몇 건이 어디에 있는지 말한다.
+        if (withheld > 0) {
+            components += PlanComponent(
+                componentId = "overflow",
+                pattern = "DeviceHandoff",
+                text = listOf("${withheld}건은 큰 화면에서 볼 수 있습니다"),
+                accessibility = Accessibility(
+                    name = "다른 기기에서 ${withheld}건 더 보기",
+                    description = "이 화면이 담을 수 있는 양을 넘어 나머지는 싣지 않았습니다",
+                ),
+            )
+        }
         return components
+    }
+
+    /**
+     * 표면이 한 번에 담을 수 있는 콘텐츠 조각 수.
+     *
+     * 손목에서 카드를 넘기게 만들면 "1~3초 확인"이 아니게 된다.
+     * 우선순위는 융합 순서(신뢰 등급)를 따른다 — 작업 관련도 기반 우선순위는 미구현.
+     */
+    private fun componentBudget(surface: String): Int = when (surface) {
+        "watch", "glasses" -> 1
+        else -> Int.MAX_VALUE
     }
 
     /**

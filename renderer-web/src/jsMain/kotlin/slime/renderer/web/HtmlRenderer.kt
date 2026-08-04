@@ -108,6 +108,14 @@ object HtmlRenderer {
                             """<p class="veil-mask" aria-hidden="true">••••••••••</p></section>"""
                     )
                 }
+                "DeviceHandoff" -> {
+                    // 잘렸다는 사실을 알린다 — 조용히 사라지지 않는다
+                    sb.append(
+                        """<p class="handoff-notice" role="note" data-component-id="${esc(id)}" """ +
+                            """aria-label="${esc(name)}">""" +
+                            esc(text.firstOrNull() ?: name) + """</p>"""
+                    )
+                }
                 "ProgressiveReveal" -> {
                     // 접힌 상태로 보낸다. 자동으로 펴지 않는다 — 펴는 것은 사용자의 요청이다.
                     sb.append(

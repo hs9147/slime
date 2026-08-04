@@ -465,6 +465,47 @@ class VariantPlannerTest {
     }
 
     @Test
+    fun aGlanceableSurfaceCarriesOneCardAndSaysWhatItLeftOut() {
+        val twoAgents = proposal().copy(
+            components = listOf(
+                ProposalComponent("optionComparison", "artifact://a", label = "일정", summary = "요약 A"),
+                ProposalComponent("weatherNote", "artifact://b", label = "날씨", summary = "요약 B"),
+            )
+        )
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("watch").copy(proposal = twoAgents))
+        ).plan
+
+        assertEquals(
+            listOf("optionComparison"),
+            plan.components.filter { it.pattern == "GlanceCapsule" }.map { it.componentId },
+            "손목에는 한 장만 — 넘기게 만들면 1~3초 확인이 아니다",
+        )
+        val overflow = plan.components.single { it.pattern == "DeviceHandoff" }
+        assertEquals(listOf("1건은 큰 화면에서 볼 수 있습니다"), overflow.text)
+        assertEquals("다른 기기에서 1건 더 보기", overflow.accessibility?.name)
+    }
+
+    @Test
+    fun aLargeSurfaceCarriesEverythingWithNoOverflowNotice() {
+        val twoAgents = proposal().copy(
+            components = listOf(
+                ProposalComponent("optionComparison", "artifact://a", label = "일정", summary = "요약 A"),
+                ProposalComponent("weatherNote", "artifact://b", label = "날씨", summary = "요약 B"),
+            )
+        )
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable").copy(proposal = twoAgents))
+        ).plan
+
+        assertEquals(
+            listOf("optionComparison", "weatherNote"),
+            plan.components.filter { it.pattern == "Detail" }.map { it.componentId },
+        )
+        assertTrue(plan.components.none { it.pattern == "DeviceHandoff" })
+    }
+
+    @Test
     fun foldableAllowsUpToThreeActions() {
         val outcome = planner.plan(defaultTable(), request("foldable"))
         val plan = assertIs<PlanOutcome.Planned>(outcome).plan
