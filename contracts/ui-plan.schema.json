@@ -27,6 +27,10 @@
       "additionalProperties": false
     },
     "target": { "$ref": "common.schema.json#/$defs/deviceRef" },
+    "modality": {
+      "$ref": "common.schema.json#/$defs/modality",
+      "description": "주 전달 수단. 시각이 아니어도 시각 표현(components의 text)은 함께 유지한다."
+    },
     "components": {
       "type": "array",
       "minItems": 1,

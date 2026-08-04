@@ -90,6 +90,19 @@ object PlanGuard {
             }
         }
 
+        // 수단을 바꿔도 시각 표현은 남겨야 한다 — 하나의 감각만 강요하지 않는다 (HIG §10).
+        val modality = plan.str("modality") ?: "visual"
+        if (modality != "visual") {
+            val hasVisualText = runCatching {
+                plan["components"]?.jsonArray?.any { el ->
+                    ((el.jsonObject["text"]) as? JsonArray)?.isNotEmpty() == true
+                }
+            }.getOrNull() ?: false
+            if (!hasVisualText) {
+                reasons += "modality=${modality}에 시각 표현이 없음 — 대체 수단이 아니라 유일 수단이 된다"
+            }
+        }
+
         // 센싱을 근거로 삼았다면 무엇을 썼는지 밝혀야 한다 (제안서 §프라이버시 원칙).
         // 밝히지 않은 계획은 사용자가 관찰 사실을 알 방법이 없으므로 거부한다.
         val usedFacts = runCatching {

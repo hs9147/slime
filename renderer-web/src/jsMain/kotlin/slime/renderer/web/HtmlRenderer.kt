@@ -152,6 +152,16 @@ object HtmlRenderer {
             }
         }
 
+        // 수단이 바뀌었으면 알린다. 시각 표현은 그대로 두므로 사용자는 둘 다 쓸 수 있다.
+        val modality = plan.str("modality").ifEmpty { "visual" }
+        if (modality != "visual") {
+            sb.append(
+                """<p class="modality-notice" role="status" aria-live="polite" """ +
+                    """data-modality="${esc(modality)}">""" +
+                    """${esc(modalityLabel(modality))} 안내 중 — 화면 표시도 함께 유지됩니다</p>"""
+            )
+        }
+
         // 무엇이 관찰되고 있는지는 화면에 상주해야 한다 — 접었다 펴는 정보가 아니다
         val sensing = (plan["sensing"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         if (sensing.isNotEmpty()) {
@@ -185,6 +195,13 @@ object HtmlRenderer {
     }
 
     private fun label(componentId: String): String = componentId.substringAfterLast('.')
+
+    private fun modalityLabel(modality: String): String = when (modality) {
+        "speech" -> "음성으로"
+        "audio" -> "소리로"
+        "haptic" -> "진동으로"
+        else -> "화면으로"
+    }
 
     private fun densityNote(density: String): String = when (density) {
         "summary" -> "요약 보기"

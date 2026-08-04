@@ -338,6 +338,61 @@ class VariantPlannerTest {
     }
 
     @Test
+    fun beingUnableToLookAtTheScreenSwitchesToSpeechThroughThePolicyGate() {
+        val blindToScreen = ContextFactView(
+            "cf-gaze", "gazeAvailability", "unavailable", 0.9,
+            sources = listOf("glasses.eyetracker"), sensitivity = "biometric",
+        )
+        val spoken = proposal().copy(allowedModalities = setOf(Modality.VISUAL, Modality.SPEECH))
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(
+                defaultTable(),
+                request("foldable", facts = listOf(blindToScreen)).copy(proposal = spoken),
+            )
+        ).plan
+
+        assertEquals(Modality.SPEECH, plan.modality)
+        assertEquals(Verdict.REQUIRE_CONFIRMATION, plan.verdict, "수단 변경은 큰 변화라 먼저 묻는다")
+        assertEquals("화면을 볼 수 없는 상태로 보여 음성으로 안내합니다", plan.explanation)
+        assertTrue(
+            plan.components.first().text.isNotEmpty(),
+            "수단이 바뀌어도 시각 표현은 남는다 — 하나의 감각만 강요하지 않는다",
+        )
+    }
+
+    @Test
+    fun aPinnedVisualModeSurvivesTheContextThatWouldSwitchIt() {
+        // 정책이 modalityChange를 막으면 시각 후보로 물러난다 — 계획 자체를 포기하지 않는다
+        val blindToScreen = ContextFactView("cf-gaze", "gazeAvailability", "unavailable", 0.9)
+        val spoken = proposal().copy(allowedModalities = setOf(Modality.VISUAL, Modality.SPEECH))
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(
+                defaultTable(),
+                request(
+                    "foldable",
+                    facts = listOf(blindToScreen),
+                    userSettings = mapOf("pinnedVisual" to true),
+                ).copy(proposal = spoken),
+            )
+        ).plan
+
+        assertEquals(Modality.VISUAL, plan.modality, "사용자 고정이 맥락 최적화를 이긴다")
+    }
+
+    @Test
+    fun noisyPlacesDoNotShrinkTheContent() {
+        // 소음이 밀도를 건드리면 안 된다 — 그것이 단일 축 모델의 오류였다
+        val loud = ContextFactView("cf-noise", "noiseLevel", "loud", 0.8)
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable", facts = listOf(loud)))
+        ).plan
+
+        assertEquals(Density.STANDARD, plan.components.first().density)
+        assertEquals(Modality.VISUAL, plan.modality)
+        assertEquals("요청된 구성으로 표시합니다", plan.explanation)
+    }
+
+    @Test
     fun foldableAllowsUpToThreeActions() {
         val outcome = planner.plan(defaultTable(), request("foldable"))
         val plan = assertIs<PlanOutcome.Planned>(outcome).plan

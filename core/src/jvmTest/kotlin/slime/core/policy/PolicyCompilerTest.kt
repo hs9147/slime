@@ -51,9 +51,9 @@ class PolicyCompilerTest {
     @Test
     fun gteConditionCompilesToThresold() {
         val compiled = PolicyCompiler.compile(defaultSource())
-        val walking = compiled.table.rules.first { it.id == "ctx.walking-voice" }
-        assertEquals(Condition.Gte(0.8), walking.conditions["fact.mobility.confidence"])
-        assertEquals(Condition.Eq("walking"), walking.conditions["fact.mobility.value"])
+        val handsFree = compiled.table.rules.first { it.id == "ctx.hands-free-voice" }
+        assertEquals(Condition.Gte(0.7), handsFree.conditions["fact.gazeAvailability.confidence"])
+        assertEquals(Condition.Eq("unavailable"), handsFree.conditions["fact.gazeAvailability.value"])
     }
 
     @Test
@@ -63,7 +63,7 @@ class PolicyCompilerTest {
         assertEquals(a.digest, b.digest)
 
         val mutated = PolicyCompiler.compile(
-            defaultSource().replace("\">= 0.8\"", "\">= 0.9\"")
+            defaultSource().replace("\">= 0.7\"", "\">= 0.9\"")
         )
         assertNotEquals(a.digest, mutated.digest)
     }

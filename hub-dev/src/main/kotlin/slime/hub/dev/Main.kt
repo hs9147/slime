@@ -26,6 +26,7 @@ import slime.core.plan.ContextFactView
 import slime.core.plan.Density
 import slime.core.plan.DeviceView
 import slime.core.plan.IntentProposal
+import slime.core.plan.Modality
 import slime.core.plan.PlanJson
 import slime.core.plan.PlanOutcome
 import slime.core.plan.PlanRequest
@@ -65,6 +66,8 @@ private class Session {
     var bystander = false
     /** 다른 주의 축 — 플래너 코드가 아니라 주의 예산 규칙 표가 처리한다. */
     var oneHand = false
+    var eyesBusy = false
+    var loud = false
     var highRisk = false
     var layoutLock = false
     var confirmed = false
@@ -129,6 +132,7 @@ private fun proposal() = IntentProposal(
         )
     ),
     preferredDensity = Density.STANDARD,
+    allowedModalities = setOf(Modality.VISUAL, Modality.SPEECH),
     confidence = 0.91,
     expiresAt = "2026-12-31T00:00:00+09:00",
 )
@@ -155,6 +159,22 @@ private fun Session.planNow(): PlanOutcome = planner.plan(
                     ContextFactView(
                         "cf-soc", "socialContext", "bystanderPresent", 0.9,
                         sources = listOf("glasses.camera"), sensitivity = "social",
+                    )
+                )
+            }
+            if (eyesBusy) {
+                add(
+                    ContextFactView(
+                        "cf-gaze", "gazeAvailability", "unavailable", 0.9,
+                        sources = listOf("glasses.eyetracker"), sensitivity = "biometric",
+                    )
+                )
+            }
+            if (loud) {
+                add(
+                    ContextFactView(
+                        "cf-noise", "noiseLevel", "loud", 0.8,
+                        sources = listOf("watch.mic"), sensitivity = "environmental",
                     )
                 )
             }
@@ -259,6 +279,8 @@ fun Application.slimeHub(webDist: String?) {
                         data?.bool("uncertain")?.let { session.uncertain = it }
                         data?.bool("bystander")?.let { session.bystander = it }
                         data?.bool("oneHand")?.let { session.oneHand = it }
+                        data?.bool("eyesBusy")?.let { session.eyesBusy = it; session.confirmed = false }
+                        data?.bool("loud")?.let { session.loud = it }
                         session.confirmed = false
                     }
                     "slime.user.setting" -> {

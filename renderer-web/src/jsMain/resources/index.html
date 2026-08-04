@@ -32,6 +32,8 @@
   .semantic-action[disabled] { background: #c6cdd6; border-color: #b2bac4; cursor: not-allowed; }
   .semantic-action[data-risk="high"] { background: #b3423a; border-color: #93332d; }
 
+  .modality-notice { display: inline-block; margin: 0 0 10px; padding: 3px 10px; font-size: 11px;
+    background: #e8f3ec; border: 1px solid #a9cdb8; border-radius: 999px; color: #2f5d43; }
   .sensing-disclosure { display: inline-block; margin: 0 0 10px; padding: 3px 10px; font-size: 11px;
     background: #f3eefb; border: 1px solid #cfc0e8; border-radius: 999px; color: #4b3a6b; }
   .content-line { margin: 2px 0; font-size: 13px; }
@@ -84,6 +86,8 @@
     <label><input type="checkbox" id="toggle-walking"> 걷는 중</label>
     <label><input type="checkbox" id="toggle-uncertain"> 감지 불확실 (0.86→0.55)</label>
     <label><input type="checkbox" id="toggle-onehand"> 한 손만 사용</label>
+    <label><input type="checkbox" id="toggle-eyesbusy"> 화면을 볼 수 없음</label>
+    <label><input type="checkbox" id="toggle-loud"> 시끄러운 곳</label>
     <label><input type="checkbox" id="toggle-bystander"> 주변에 다른 사람</label>
     <label><input type="checkbox" id="toggle-observe"> observe (다른 기기가 보유)</label>
     <label><input type="checkbox" id="toggle-risk"> 고위험 작업</label>

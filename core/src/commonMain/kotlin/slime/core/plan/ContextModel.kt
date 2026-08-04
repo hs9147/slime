@@ -1,0 +1,150 @@
+package slime.core.plan
+
+/**
+ * 상황 팩터 → UI 차원 매핑.
+ *
+ * 맥락 하나가 UI 차원 하나에 대응하지 않는다. 걷기는 정보량을 줄일 이유지만,
+ * 소음은 정보량과 무관하게 **출력 수단**을 바꿔야 할 이유다. 팩터를 스칼라 하나로
+ * 뭉치면 "시끄러우니 글을 줄인다" 같은 엉뚱한 적응이 나온다.
+ *
+ * 그래서 규칙은 축별 기여를 따로 선언하고, 플래너는 축마다 후보를 만든다.
+ * 축을 늘릴 때 플래너 코드는 바뀌지 않는다 — 규칙 표가 데이터이기 때문이다.
+ */
+data class ContextRule(
+    val kind: String,
+    /** null이면 해당 kind의 모든 값에 적용. */
+    val value: Any? = null,
+    /** 이 신뢰도 미만의 추정은 어떤 축도 건드리지 않는다. */
+    val minConfidence: Double = 0.8,
+    /** 주의 예산 소모(0~1). 누적되어 정보 밀도 상한을 정한다. */
+    val attentionCost: Double = 0.0,
+    /** 출력 수단별 적합도 변화. 음수면 그 수단이 상황에 맞지 않게 된다. */
+    val modalityShift: Map<Modality, Double> = emptyMap(),
+    /**
+     * 설명 문구에 쓰이는 상황 표현. 조사는 문장을 만들 때 붙인다.
+     * 예: "걷는 중" → "걷는 중으로 보여 요약으로 표시합니다"
+     */
+    val situation: String,
+)
+
+data class Contribution(val fact: ContextFactView, val rule: ContextRule)
+
+data class ContextEffect(
+    val attentionLoad: Double,
+    /** 수단별 적합도. 1.0이 기본이며 상황에 따라 내려간다. */
+    val modalityFitness: Map<Modality, Double>,
+    val contributions: List<Contribution>,
+) {
+    /** 밀도 변경의 설명은 주의 예산에 가장 크게 기여한 맥락으로 한다 — 나열하면 읽히지 않는다. */
+    val dominant: Contribution?
+        get() = contributions.filter { it.rule.attentionCost > 0 }
+            .maxByOrNull { it.rule.attentionCost }
+
+    /** 수단 변경의 설명은 그 수단을 가장 크게 깎은 맥락으로 한다. */
+    fun dominantFor(modality: Modality): Contribution? =
+        contributions.filter { (it.rule.modalityShift[modality] ?: 0.0) < 0.0 }
+            .minByOrNull { it.rule.modalityShift.getValue(modality) }
+}
+
+class ContextModel(private val rules: List<ContextRule>) {
+
+    fun assess(facts: List<ContextFactView>): ContextEffect {
+        val contributions = facts.mapNotNull { fact ->
+            rules.firstOrNull { rule ->
+                rule.kind == fact.kind &&
+                    (rule.value == null || rule.value == fact.value) &&
+                    fact.confidence >= rule.minConfidence
+            }?.let { Contribution(fact, it) }
+        }
+        val load = contributions.sumOf { it.rule.attentionCost }.coerceAtMost(1.0)
+        val fitness = Modality.entries.associateWith { modality ->
+            val shift = contributions.sumOf { it.rule.modalityShift[modality] ?: 0.0 }
+            (1.0 + shift).coerceIn(0.0, 1.0)
+        }
+        return ContextEffect(load, fitness, contributions)
+    }
+
+    /** 주의 예산이 줄어든 만큼 정보 밀도의 상한을 낮춘다. */
+    fun capFor(load: Double): Density = when {
+        load >= HEAVY -> Density.SUMMARY
+        load >= MODERATE -> Density.STANDARD
+        else -> Density.DETAIL
+    }
+
+    /**
+     * 출력 수단 후보. 적합도 순이되 **시각이 기본**이다.
+     *
+     * 수단을 바꾸는 것은 사용자가 익힌 방식을 통째로 바꾸는 큰 변화이므로,
+     * 다른 수단이 확실히 나을 때만(SWITCH_MARGIN 이상) 후보로 올린다.
+     * 아무것도 적합하지 않으면 시각으로 남는다 — 사용자에게 빈손을 주지 않는다.
+     */
+    fun modalityCandidates(effect: ContextEffect, allowed: Set<Modality>): List<Modality> {
+        val visual = Modality.VISUAL.takeIf { it in allowed }
+        val visualFitness = effect.modalityFitness[Modality.VISUAL] ?: 1.0
+        val challenger = allowed.filter { it != Modality.VISUAL }
+            .maxByOrNull { effect.modalityFitness[it] ?: 0.0 }
+        val challengerFitness = challenger?.let { effect.modalityFitness[it] ?: 0.0 } ?: 0.0
+
+        return when {
+            visual == null -> listOfNotNull(challenger)
+            challenger != null && challengerFitness - visualFitness >= SWITCH_MARGIN ->
+                listOf(challenger, visual) // 바뀐 수단이 막히면 시각으로 되돌아온다
+            else -> listOf(visual)
+        }
+    }
+
+    companion object {
+        const val HEAVY = 0.6
+        const val MODERATE = 0.3
+        const val SWITCH_MARGIN = 0.4
+
+        /**
+         * 1차 검증 대상 축. 값은 파일럿에서 보정할 초기 추정치다
+         * (아키텍처 §9 성능 예산과 같은 성격).
+         */
+        val DEFAULT = ContextModel(
+            listOf(
+                ContextRule(
+                    "mobility", "running", attentionCost = 0.9,
+                    modalityShift = mapOf(Modality.VISUAL to -0.5),
+                    situation = "뛰는 중",
+                ),
+                ContextRule(
+                    "mobility", "walking", attentionCost = 0.6,
+                    modalityShift = mapOf(Modality.VISUAL to -0.2),
+                    situation = "걷는 중",
+                ),
+                ContextRule(
+                    "handAvailability", "none", minConfidence = 0.7, attentionCost = 0.7,
+                    situation = "손을 쓸 수 없는 상태",
+                ),
+                ContextRule(
+                    "handAvailability", "oneHand", minConfidence = 0.7, attentionCost = 0.3,
+                    situation = "한 손만 쓸 수 있는 상태",
+                ),
+                ContextRule(
+                    "attentionLoad", "high", minConfidence = 0.7, attentionCost = 0.5,
+                    situation = "다른 일에 집중 중",
+                ),
+                // 화면을 볼 수 없으면 정보량이 아니라 전달 수단을 바꿔야 한다
+                ContextRule(
+                    "gazeAvailability", "unavailable", minConfidence = 0.7, attentionCost = 0.2,
+                    modalityShift = mapOf(Modality.VISUAL to -0.9),
+                    situation = "화면을 볼 수 없는 상태",
+                ),
+                // 소음은 글을 줄일 이유가 아니라 소리를 쓰지 않을 이유다
+                ContextRule(
+                    "noiseLevel", "loud", minConfidence = 0.6, attentionCost = 0.1,
+                    modalityShift = mapOf(Modality.SPEECH to -0.9, Modality.AUDIO to -0.9),
+                    situation = "시끄러운 곳",
+                ),
+                // 주변에 사람이 있으면 민감한 내용을 소리 내어 읽지 않는다
+                ContextRule(
+                    "socialContext", "bystanderPresent", minConfidence = 0.7,
+                    modalityShift = mapOf(Modality.SPEECH to -0.7, Modality.AUDIO to -0.4),
+                    situation = "주변에 다른 사람이 있는 상태",
+                ),
+            )
+        )
+    }
+}

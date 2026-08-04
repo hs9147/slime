@@ -13,9 +13,8 @@ import slime.core.policy.Verdict
  * 후보 "제안"에만 연결되며, 정책 게이트는 그대로 유지된다.
  *
  * 알고리즘:
- * 1. 맥락 제약으로 밀도 상한을 정한다 (Split Attention Guard:
- *    걷기 신뢰도 >= 0.8이면 summary로 상한).
- * 2. 선호 밀도부터 가벼운 쪽으로 후보를 생성한다.
+ * 1. 상황 팩터를 축별 효과로 환산한다 (ContextModel: 주의 예산·수단 적합도).
+ * 2. 밀도 × 가림 × 수단의 후보를 선호 순으로 만든다.
  * 3. 각 후보의 adaptation 집합을 도출해 Policy Engine에 묻는다.
  * 4. ALLOW 후보를 우선 채택, 없으면 REQUIRE_CONFIRMATION 후보(Propose 경로),
  *    전부 DENY면 Blocked — 기존 UI를 유지한다.
@@ -25,56 +24,64 @@ import slime.core.policy.Verdict
  * - detail 밀도는 longText를 함께 요청 (주행 HUD 등에서 차단 지점)
  * - 개인·제한 콘텐츠를 그대로 보이면 exposePersonal — 이것이 문제인 상황
  *   (공용 화면, 주변인 존재)의 판단은 정책이 한다. 막히면 가린 변형으로 재시도한다.
+ * - 시각이 아닌 수단이면 modalityChange — 막히면 시각으로 되돌아온다
  */
 class VariantPlanner(
     private val engine: PolicyEngine,
-    /** 맥락→주의 예산 규칙. 축을 늘릴 때 플래너 코드는 바뀌지 않는다. */
-    private val attention: AttentionModel = AttentionModel.DEFAULT,
+    /** 상황 팩터→UI 차원 규칙. 축을 늘릴 때 플래너 코드는 바뀌지 않는다. */
+    private val context: ContextModel = ContextModel.DEFAULT,
 ) {
 
-    fun plan(table: RuleTable, request: PlanRequest): PlanOutcome {
-        val cap = densityCap(request)
-        val candidates = candidateDensities(request.proposal.preferredDensity, cap.density)
+    /** 한 후보 = 밀도 × 가림 여부 × 출력 수단. 축이 늘면 여기만 넓어진다. */
+    private data class Variant(val density: Density, val veiled: Boolean, val modality: Modality)
 
-        var confirmFallback: UiPlan? = null
+    fun plan(table: RuleTable, request: PlanRequest): PlanOutcome {
+        val effect = context.assess(request.facts)
+        val cap = densityCap(request, effect)
+
         val denials = linkedMapOf<String, String?>()
         val denialExplanations = mutableListOf<String>()
         var gateVersion = table.gateVersion
 
-        // 민감 콘텐츠가 있으면 "가린 변형"도 후보에 넣는다. 그대로 보여주기가 막혔을 때
-        // 전부 포기(Blocked)하는 대신 가리고 작업을 이어가게 하기 위해서다 (PrivacyVeil).
-        val veilOptions = if (hasSensitiveContent(request)) listOf(false, true) else listOf(false)
+        // 후보 순서가 선호를 표현하고, 게이트는 허용·확인·차단만 판정한다.
+        // 막히지 않은 첫 후보를 채택한다 — 확인이 필요하다는 이유로 덜 적합한 후보로
+        // 물러나면, 큰 변화일수록 사용자에게 물어보지 않게 된다.
+        for (variant in candidates(request, cap, effect)) {
+            val adaptations = deriveAdaptations(request, variant)
+            val decision = engine.evaluate(table, policyInput(request, adaptations))
+            gateVersion = decision.gateVersion
 
-        for (density in candidates) {
-            for (veiled in veilOptions) {
-                val adaptations = deriveAdaptations(request, density, veiled)
-                val decision = engine.evaluate(table, policyInput(request, adaptations))
-                gateVersion = decision.gateVersion
-
-                when (decision.overall) {
-                    Verdict.ALLOW -> return PlanOutcome.Planned(
-                        buildPlan(request, density, cap, veiled, decision.gateVersion, Verdict.ALLOW)
-                    )
-                    Verdict.REQUIRE_CONFIRMATION -> {
-                        if (confirmFallback == null) {
-                            confirmFallback = buildPlan(
-                                request, density, cap, veiled, decision.gateVersion,
-                                Verdict.REQUIRE_CONFIRMATION,
-                            )
-                        }
-                    }
-                    Verdict.DENY -> {
-                        decision.denied.forEach { (adaptation, d) ->
-                            if (adaptation !in denials) denials[adaptation] = d.ruleId
-                            d.explanation?.let { if (it !in denialExplanations) denialExplanations += it }
-                        }
-                    }
+            if (decision.overall == Verdict.DENY) {
+                decision.denied.forEach { (adaptation, d) ->
+                    if (adaptation !in denials) denials[adaptation] = d.ruleId
+                    d.explanation?.let { if (it !in denialExplanations) denialExplanations += it }
                 }
+                continue
             }
+            return PlanOutcome.Planned(
+                buildPlan(request, variant, cap, effect, decision.gateVersion, decision.overall)
+            )
         }
 
-        confirmFallback?.let { return PlanOutcome.Planned(it) }
         return PlanOutcome.Blocked(gateVersion, denials, denialExplanations)
+    }
+
+    /**
+     * 후보 순서가 곧 선호 순서다.
+     * 밀도(선호에 가까운 것) → 노출(가리지 않은 것) → 수단(상황에 맞는 것).
+     * 앞선 후보가 정책에 막히면 다음으로 물러난다.
+     */
+    private fun candidates(request: PlanRequest, cap: Cap, effect: ContextEffect): List<Variant> {
+        val densities = candidateDensities(request.proposal.preferredDensity, cap.density)
+        // 민감 콘텐츠가 있으면 "가린 변형"도 후보에 넣는다. 그대로 보여주기가 막혔을 때
+        // 전부 포기(Blocked)하는 대신 가리고 작업을 이어가게 하기 위해서다 (PrivacyVeil).
+        val veils = if (hasSensitiveContent(request)) listOf(false, true) else listOf(false)
+        val modalities = context.modalityCandidates(effect, request.proposal.allowedModalities)
+            .ifEmpty { listOf(Modality.VISUAL) }
+
+        return densities.flatMap { d ->
+            veils.flatMap { v -> modalities.map { m -> Variant(d, v, m) } }
+        }
     }
 
     /**
@@ -85,20 +92,19 @@ class VariantPlanner(
      */
     private data class Cap(val density: Density, val basis: Contribution?)
 
-    private fun densityCap(request: PlanRequest): Cap {
+    private fun densityCap(request: PlanRequest, effect: ContextEffect): Cap {
         // 표면 제약은 사실이지 추정이 아니다 — 배지의 근거가 될 수 없다.
         val surfaceCap = when (request.target.surface) {
             "watch", "glasses" -> Density.SUMMARY // 글랜서블 표면은 요약이 상한
             else -> Density.DETAIL
         }
-        val assessment = attention.assess(request.facts)
-        val attentionCap = attention.capFor(assessment.load)
+        val attentionCap = context.capFor(effect.attentionLoad)
         val effective = if (attentionCap.ordinal < surfaceCap.ordinal) attentionCap else surfaceCap
 
         // 맥락이 없었다면 보여줬을 밀도. 이보다 더 조이지 못한 추정은 결과를 바꾸지 않았으므로
         // 설명도 배지도 붙이지 않는다 — 바뀌지 않은 것을 바꿨다고 말하지 않기 위해서다.
         val baseline = minOf(surfaceCap.ordinal, request.proposal.preferredDensity.ordinal)
-        val basis = if (attentionCap.ordinal < baseline) assessment.dominant else null
+        val basis = if (attentionCap.ordinal < baseline) effect.dominant else null
 
         return Cap(effective, basis)
     }
@@ -112,16 +118,14 @@ class VariantPlanner(
     private fun hasSensitiveContent(request: PlanRequest): Boolean =
         request.proposal.components.any { it.privacy != "public" }
 
-    private fun deriveAdaptations(
-        request: PlanRequest,
-        density: Density,
-        veiled: Boolean,
-    ): List<String> {
+    private fun deriveAdaptations(request: PlanRequest, variant: Variant): List<String> {
         val adaptations = mutableListOf<String>()
-        if (density != request.proposal.preferredDensity) adaptations += "densityChange"
-        if (density == Density.DETAIL) adaptations += "longText"
+        if (variant.density != request.proposal.preferredDensity) adaptations += "densityChange"
+        if (variant.density == Density.DETAIL) adaptations += "longText"
         // 가린 변형은 민감 내용을 노출하지 않으므로 exposePersonal을 요청하지 않는다
-        if (hasSensitiveContent(request) && !veiled) adaptations += "exposePersonal"
+        if (hasSensitiveContent(request) && !variant.veiled) adaptations += "exposePersonal"
+        // 수단을 바꾸는 것은 큰 변화다 — 정책이 별도로 판단하게 이름을 붙여 올린다
+        if (variant.modality != Modality.VISUAL) adaptations += "modalityChange"
         if (adaptations.isEmpty()) adaptations += "contentUpdate"
         return adaptations
     }
@@ -138,9 +142,9 @@ class VariantPlanner(
 
     private fun buildPlan(
         request: PlanRequest,
-        density: Density,
+        variant: Variant,
         cap: Cap,
-        veiled: Boolean,
+        effect: ContextEffect,
         gateVersion: String,
         verdict: Verdict,
     ): UiPlan {
@@ -151,10 +155,12 @@ class VariantPlanner(
             stateVersion = request.stateVersion,
             contextFactIds = request.facts.map { it.factId },
             target = request.target.deviceRef,
-            components = renderComponents(request.proposal, request.target.surface, density, veiled) +
-                confidenceBadge(cap.basis),
+            modality = variant.modality,
+            components = renderComponents(
+                request.proposal, request.target.surface, variant.density, variant.veiled,
+            ) + confidenceBadge(cap.basis),
             trigger = request.trigger,
-            explanation = explanation(request, density, cap, veiled),
+            explanation = explanation(request, variant, cap, effect),
             revertToken = request.snapshotRef,
             minHoldMs = 3000,
             gateVersion = gateVersion,
@@ -264,25 +270,43 @@ class VariantPlanner(
 
     private fun explanation(
         request: PlanRequest,
-        density: Density,
+        variant: Variant,
         cap: Cap,
-        veiled: Boolean,
+        effect: ContextEffect,
     ): String {
         val basis = cap.basis
         return when {
-            veiled && request.target.surface == "publicDisplay" ->
+            variant.veiled && request.target.surface == "publicDisplay" ->
                 "공용 화면이라 개인 내용을 가렸습니다"
-            veiled -> "주변에 다른 사람이 있어 개인 내용을 가렸습니다"
+            variant.veiled -> "주변에 다른 사람이 있어 개인 내용을 가렸습니다"
+            // 수단 변경이 가장 큰 변화이므로 먼저 설명한다
+            variant.modality != Modality.VISUAL -> {
+                val cause = effect.dominantFor(Modality.VISUAL)?.rule?.situation
+                val means = modalityWord(variant.modality)
+                if (cause != null) {
+                    "$cause${KoreanParticle.ro(cause)} 보여 $means${KoreanParticle.ro(means)} 안내합니다"
+                } else {
+                    "$means${KoreanParticle.ro(means)} 안내합니다"
+                }
+            }
             // 어느 맥락이 상한을 정했는지 그 맥락의 표현으로 설명한다
             basis != null -> {
                 val situation = basis.rule.situation
-                val densityWord = densityWord(density)
+                val densityWord = densityWord(variant.density)
                 "$situation${KoreanParticle.ro(situation)} 보여 " +
                     "$densityWord${KoreanParticle.ro(densityWord)} 표시합니다"
             }
-            density != request.proposal.preferredDensity -> "화면 특성에 맞춰 표시 밀도를 조정했습니다"
+            variant.density != request.proposal.preferredDensity ->
+                "화면 특성에 맞춰 표시 밀도를 조정했습니다"
             else -> "요청된 구성으로 표시합니다"
         }
+    }
+
+    private fun modalityWord(modality: Modality): String = when (modality) {
+        Modality.VISUAL -> "화면"
+        Modality.SPEECH -> "음성"
+        Modality.AUDIO -> "소리"
+        Modality.HAPTIC -> "진동"
     }
 
     private fun densityWord(density: Density): String = when (density) {

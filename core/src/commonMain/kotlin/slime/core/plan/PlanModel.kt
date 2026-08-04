@@ -10,6 +10,8 @@ data class IntentProposal(
     val trustTier: String,
     val components: List<ProposalComponent>,
     val preferredDensity: Density = Density.STANDARD,
+    /** 이 작업을 전달해도 되는 수단. 여기 없는 수단으로는 바꾸지 않는다. */
+    val allowedModalities: Set<Modality> = setOf(Modality.VISUAL),
     val mustShow: List<String> = emptyList(),
     val mustNotExpose: List<String> = emptyList(),
     val requiresConfirmation: Boolean = false,
@@ -35,6 +37,11 @@ data class ProposalComponent(
 
 enum class Density(val wire: String) {
     SUMMARY("summary"), STANDARD("standard"), DETAIL("detail");
+}
+
+/** 출력 수단. contracts/common.schema.json의 modality와 같은 어휘. */
+enum class Modality(val wire: String) {
+    VISUAL("visual"), SPEECH("speech"), AUDIO("audio"), HAPTIC("haptic");
 }
 
 /** 계획 대상 디바이스의 최소 뷰. Capability Registry의 M2 축약형. */
@@ -82,6 +89,8 @@ data class UiPlan(
     val stateVersion: Long,
     val contextFactIds: List<String>,
     val target: String,
+    /** 이 계획의 주 전달 수단. 시각이 아니어도 시각 표현은 함께 유지된다. */
+    val modality: Modality = Modality.VISUAL,
     val components: List<PlanComponent>,
     val trigger: String,
     val explanation: String,

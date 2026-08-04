@@ -20,6 +20,7 @@ object PlanJson {
             })
         })
         put("target", plan.target)
+        put("modality", plan.modality.wire)
         put("components", buildJsonArray {
             plan.components.forEach { c ->
                 add(buildJsonObject {

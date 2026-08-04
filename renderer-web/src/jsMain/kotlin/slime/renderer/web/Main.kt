@@ -195,6 +195,8 @@ fun main() {
     bindToggle("toggle-uncertain", "slime.context.fact", "uncertain")
     bindToggle("toggle-bystander", "slime.context.fact", "bystander")
     bindToggle("toggle-onehand", "slime.context.fact", "oneHand")
+    bindToggle("toggle-eyesbusy", "slime.context.fact", "eyesBusy")
+    bindToggle("toggle-loud", "slime.context.fact", "loud")
     bindToggle("toggle-observe", "slime.user.setting", "observing")
     bindToggle("toggle-risk", "slime.user.setting", "highRisk")
     bindToggle("toggle-lock", "slime.user.setting", "layoutLock")

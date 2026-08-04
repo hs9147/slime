@@ -6,6 +6,7 @@ import slime.core.plan.ContextFactView
 import slime.core.plan.Density
 import slime.core.plan.DeviceView
 import slime.core.plan.IntentProposal
+import slime.core.plan.Modality
 import slime.core.plan.PlanJson
 import slime.core.plan.PlanOutcome
 import slime.core.plan.PlanRequest
@@ -28,6 +29,7 @@ class HtmlRendererTest {
         actionLabels: Map<String, String> = mapOf("select" to "이 일정 선택", "save" to "저장"),
         facts: List<ContextFactView> = emptyList(),
         denyExposure: Boolean = false,
+        allowSpeech: Boolean = false,
     ): JsonObject {
         val exposureRule = if (denyExposure) {
             """,{"id":"privacy.bystander","tier":"privacy","when":{"fact.socialContext.value":"bystanderPresent"},"deny":["exposePersonal"],"explanation":"주변에 다른 사람이 있습니다"}"""
@@ -53,6 +55,9 @@ class HtmlRendererTest {
                     )
                 ),
                 preferredDensity = Density.STANDARD,
+                allowedModalities = if (allowSpeech) {
+                    setOf(Modality.VISUAL, Modality.SPEECH)
+                } else setOf(Modality.VISUAL),
                 confidence = 0.9, expiresAt = "2026-08-03T11:00:00+09:00",
             ),
             target = DeviceView("device:web.a", "web"),
@@ -235,6 +240,27 @@ class HtmlRendererTest {
         assertTrue("sensing-disclosure" in html)
         assertTrue("관찰 중 · mobility (watch.imu)" in html)
         assertTrue("지금 이 화면이 근거로 삼는 센싱" in html, "보조 기술에도 알린다")
+    }
+
+    @Test
+    fun aChangedMeansIsAnnouncedWithoutRemovingTheVisualCopy() {
+        val html = HtmlRenderer.render(
+            plan(
+                facts = listOf(
+                    ContextFactView("cf-gaze", "gazeAvailability", "unavailable", 0.9)
+                ),
+                allowSpeech = true,
+            ),
+            RenderContext("device:web.a", "interactive", confirmed = true),
+        )
+        assertTrue("""data-modality="speech"""" in html)
+        assertTrue("음성으로 안내 중" in html)
+        assertTrue("3박 4일" in html, "수단이 바뀌어도 읽을 수 있는 표현은 남는다")
+    }
+
+    @Test
+    fun visualPlansCarryNoModalityNotice() {
+        assertFalse("modality-notice" in HtmlRenderer.render(plan(), interactive))
     }
 
     @Test

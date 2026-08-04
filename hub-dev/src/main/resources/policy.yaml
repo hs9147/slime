@@ -41,3 +41,13 @@ rules:
       fact.socialContext.confidence: ">= 0.7"
     deny: [exposePersonal]
     explanation: "주변에 다른 사람이 있어 개인 내용을 가렸습니다"
+
+  # 수단을 바꾸는 것은 큰 변화다 — 화면을 볼 수 없다고 판단될 때만, 그것도 확인을 받고 바꾼다.
+  # (걷기는 정보량을 줄일 이유이지 수단을 바꿀 이유가 아니므로 여기 없다.)
+  - id: ctx.hands-free-voice
+    tier: contextOpt
+    when:
+      fact.gazeAvailability.value: unavailable
+      fact.gazeAvailability.confidence: ">= 0.7"
+    requireConfirmation: [modalityChange]
+    explanation: "화면을 볼 수 없어 보입니다 — 음성 전환을 제안합니다"
