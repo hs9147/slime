@@ -1,0 +1,165 @@
+package slime.hub.dev
+
+import io.ktor.client.plugins.websocket.WebSockets
+import io.ktor.client.plugins.websocket.webSocket
+import io.ktor.server.testing.testApplication
+import io.ktor.websocket.Frame
+import io.ktor.websocket.WebSocketSession
+import io.ktor.websocket.readText
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import slime.core.bus.Envelope
+import slime.core.channel.EnvelopeCodec
+import slime.core.plan.PlanGuard
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/**
+ * 채널 프로토콜 통합 테스트 (CI 게이트).
+ *
+ * 브라우저 없이 실제 Hub 모듈과 WebSocket 프레임을 그대로 구동한다 —
+ * 렌더링은 renderer-web의 jsTest가, 프로토콜·정책·소유권은 여기가 담당한다.
+ */
+class ChannelProtocolTest {
+
+    private suspend fun WebSocketSession.receiveEnvelope(): Envelope = withTimeout(5_000) {
+        val frame = incoming.receive()
+        assertIs<Frame.Text>(frame)
+        EnvelopeCodec.decode(frame.readText())
+    }
+
+    private suspend fun WebSocketSession.sendEnvelope(type: String, data: JsonObject, id: String) =
+        send(Frame.Text(EnvelopeCodec.encode(Envelope(id, type, "test.client", data = data))))
+
+    /** Hub는 매 변경마다 렌더 컨텍스트 → 계획 순으로 두 봉투를 보낸다. */
+    private suspend fun WebSocketSession.expectContextThenPlan(): Pair<Envelope, Envelope> {
+        val context = receiveEnvelope()
+        assertEquals("slime.render.context", context.type, "렌더 컨텍스트가 계획보다 먼저 와야 한다")
+        return context to receiveEnvelope()
+    }
+
+    private fun Envelope.obj(): JsonObject = data as JsonObject
+    private fun JsonObject.str(key: String): String? = this[key]?.jsonPrimitive?.content
+    private fun Envelope.firstComponentDensity(): String? =
+        obj()["components"]!!.jsonArray[0].jsonObject["density"]?.jsonPrimitive?.content
+    private fun Envelope.verdict(): String? =
+        obj()["policyDecision"]!!.jsonObject.str("verdict")
+
+    private fun hubTest(block: suspend WebSocketSession.() -> Unit) = testApplication {
+        application { slimeHub(webDist = null) }
+        val client = createClient { install(WebSockets) }
+        client.webSocket("/channel") { block() }
+    }
+
+    @Test
+    fun connectPushesRenderContextThenAGuardValidPlan() = hubTest {
+        val (context, plan) = expectContextThenPlan()
+
+        assertEquals("interactive", context.obj().str("grant"))
+        assertEquals("false", context.obj().str("confirmed"))
+
+        assertEquals("slime.ui-plan", plan.type)
+        assertEquals("standard", plan.firstComponentDensity())
+        // Hub가 내보내는 계획은 렌더러 방어선을 통과해야 한다
+        assertIs<PlanGuard.Result.Accepted>(
+            PlanGuard.validate(plan.obj(), expectedDevice = "device:web.a")
+        )
+    }
+
+    @Test
+    fun walkingFactTriggersSummaryReplanAndUndoRestoresStandard() = hubTest {
+        expectContextThenPlan()
+
+        sendEnvelope("slime.context.fact", buildJsonObject {
+            put("walking", JsonPrimitive(true))
+        }, id = "c1")
+        val (_, summary) = expectContextThenPlan()
+        assertEquals("summary", summary.firstComponentDensity())
+        assertEquals(
+            "걷는 중으로 보여 요약으로 표시합니다",
+            summary.obj()["adaptation"]!!.jsonObject.str("explanation"),
+        )
+
+        sendEnvelope("slime.user.override", buildJsonObject {
+            put("action", JsonPrimitive("undo"))
+        }, id = "c2")
+        val (_, restored) = expectContextThenPlan()
+        assertEquals("standard", restored.firstComponentDensity())
+    }
+
+    @Test
+    fun observingHandsOffOwnershipAndTakeoverReclaimsIt() = hubTest {
+        expectContextThenPlan()
+
+        sendEnvelope("slime.user.setting", buildJsonObject {
+            put("observing", JsonPrimitive(true))
+        }, id = "c1")
+        val (observing, _) = expectContextThenPlan()
+        assertEquals("observe", observing.obj().str("grant"), "실제 인계로 웹의 권한이 강등된다")
+
+        sendEnvelope("slime.user.override", buildJsonObject {
+            put("action", JsonPrimitive("takeover"))
+        }, id = "c2")
+        val (reclaimed, _) = expectContextThenPlan()
+        assertEquals("interactive", reclaimed.obj().str("grant"))
+    }
+
+    @Test
+    fun highRiskRequiresConfirmationAndConfirmIsRemembered() = hubTest {
+        expectContextThenPlan()
+
+        sendEnvelope("slime.user.setting", buildJsonObject {
+            put("highRisk", JsonPrimitive(true))
+        }, id = "c1")
+        val (pending, riskyPlan) = expectContextThenPlan()
+        assertEquals("false", pending.obj().str("confirmed"))
+        assertEquals("requireConfirmation", riskyPlan.verdict())
+
+        sendEnvelope("slime.user.override", buildJsonObject {
+            put("action", JsonPrimitive("confirm"))
+        }, id = "c2")
+        val (confirmed, _) = expectContextThenPlan()
+        assertEquals("true", confirmed.obj().str("confirmed"))
+    }
+
+    @Test
+    fun accessibilityLockWhileWalkingBlocksInsteadOfDegrading() = hubTest {
+        expectContextThenPlan()
+
+        sendEnvelope("slime.user.setting", buildJsonObject {
+            put("layoutLock", JsonPrimitive(true))
+        }, id = "c1")
+        expectContextThenPlan()
+
+        sendEnvelope("slime.context.fact", buildJsonObject {
+            put("walking", JsonPrimitive(true))
+        }, id = "c2")
+        val (_, blocked) = expectContextThenPlan()
+        assertEquals("slime.ui-blocked", blocked.type, "접근성 잠금이 맥락 최적화를 이긴다")
+        assertTrue("레이아웃 고정" in blocked.obj().str("explanations")!!)
+    }
+
+    @Test
+    fun malformedAndUnknownEnvelopesAreIgnoredWithoutBreakingTheSession() = hubTest {
+        expectContextThenPlan()
+
+        send(Frame.Text("이건 JSON이 아니다"))
+        sendEnvelope("slime.unknown.type", buildJsonObject {
+            put("x", JsonPrimitive(1))
+        }, id = "c1")
+
+        // 두 봉투 모두 응답을 만들지 않아야 한다 — 다음 유효 봉투의 응답이 바로 와야 통과
+        sendEnvelope("slime.context.fact", buildJsonObject {
+            put("walking", JsonPrimitive(true))
+        }, id = "c2")
+        val (_, plan) = expectContextThenPlan()
+        assertEquals("summary", plan.firstComponentDensity())
+    }
+}

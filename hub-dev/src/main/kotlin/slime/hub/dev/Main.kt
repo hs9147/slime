@@ -1,5 +1,6 @@
 package slime.hub.dev
 
+import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.http.content.staticFiles
@@ -124,95 +125,104 @@ fun main() {
     val webDist = System.getProperty("slime.webdist")
         ?: "renderer-web/build/dist/js/productionExecutable"
 
-    embeddedServer(Netty, port = port) {
-        install(WebSockets)
-        routing {
-            webSocket("/channel") {
-                val session = Session()
-                suspend fun push(envelope: Envelope) = send(Frame.Text(EnvelopeCodec.encode(envelope)))
+    embeddedServer(Netty, port = port) { slimeHub(webDist) }.start(wait = true)
+}
 
-                // 렌더 컨텍스트(grant·승인 상태)는 항상 계획보다 먼저 보낸다 —
-                // 렌더러가 최신 컨텍스트로 계획을 그리도록 순서를 고정한다.
-                suspend fun pushRenderContext() = push(
-                    Envelope(
-                        id = session.nextId("ctx"),
-                        type = "slime.render.context",
-                        source = "hub.continuity",
-                        taskId = TASK_ID,
-                        data = buildJsonObject {
-                            put("grant", JsonPrimitive(session.webGrant().name.lowercase()))
-                            put("confirmed", JsonPrimitive(session.confirmed))
-                        },
-                    )
+/**
+ * Hub 모듈. `main()`과 통합 테스트가 공유한다 —
+ * 테스트가 실제 채널 프로토콜을 그대로 구동하도록 하기 위해 분리했다.
+ *
+ * @param webDist 정적 산출물 경로. null이거나 없는 경로면 정적 서빙을 생략한다.
+ */
+fun Application.slimeHub(webDist: String?) {
+    install(WebSockets)
+    routing {
+        webSocket("/channel") {
+            val session = Session()
+            suspend fun push(envelope: Envelope) = send(Frame.Text(EnvelopeCodec.encode(envelope)))
+
+            // 렌더 컨텍스트(grant·승인 상태)는 항상 계획보다 먼저 보낸다 —
+            // 렌더러가 최신 컨텍스트로 계획을 그리도록 순서를 고정한다.
+            suspend fun pushRenderContext() = push(
+                Envelope(
+                    id = session.nextId("ctx"),
+                    type = "slime.render.context",
+                    source = "hub.continuity",
+                    taskId = TASK_ID,
+                    data = buildJsonObject {
+                        put("grant", JsonPrimitive(session.webGrant().name.lowercase()))
+                        put("confirmed", JsonPrimitive(session.confirmed))
+                    },
                 )
+            )
 
-                suspend fun pushPlan() {
-                    when (val outcome = session.planNow()) {
-                        is PlanOutcome.Planned -> {
-                            val json = PlanJson.toJson(outcome.plan)
-                            session.previousPlan = session.currentPlan
-                            session.currentPlan = json
-                            session.previousPlanId = outcome.plan.planId
-                            push(
-                                Envelope(
-                                    id = session.nextId("plan"),
-                                    type = "slime.ui-plan",
-                                    source = "hub.variant-planner",
-                                    taskId = TASK_ID,
-                                    stateVersion = outcome.plan.stateVersion,
-                                    data = json,
-                                )
-                            )
-                        }
-                        is PlanOutcome.Blocked -> push(
+            suspend fun pushPlan() {
+                when (val outcome = session.planNow()) {
+                    is PlanOutcome.Planned -> {
+                        val json = PlanJson.toJson(outcome.plan)
+                        session.previousPlan = session.currentPlan
+                        session.currentPlan = json
+                        session.previousPlanId = outcome.plan.planId
+                        push(
                             Envelope(
-                                id = session.nextId("blocked"),
-                                type = "slime.ui-blocked",
-                                source = "hub.policy-gate",
+                                id = session.nextId("plan"),
+                                type = "slime.ui-plan",
+                                source = "hub.variant-planner",
                                 taskId = TASK_ID,
-                                data = buildJsonObject {
-                                    put("explanations", JsonPrimitive(outcome.explanations.joinToString(" / ")))
-                                },
+                                stateVersion = outcome.plan.stateVersion,
+                                data = json,
                             )
                         )
                     }
-                }
-
-                pushRenderContext()
-                pushPlan()
-
-                for (frame in incoming) {
-                    if (frame !is Frame.Text) continue
-                    val envelope = runCatching { EnvelopeCodec.decode(frame.readText()) }.getOrNull()
-                        ?: continue
-                    val data = envelope.data as? JsonObject
-                    when (envelope.type) {
-                        "slime.context.fact" -> {
-                            session.walking = data?.bool("walking") ?: session.walking
-                            session.confirmed = false
-                        }
-                        "slime.user.setting" -> {
-                            data?.bool("highRisk")?.let { session.highRisk = it; session.confirmed = false }
-                            data?.bool("layoutLock")?.let { session.layoutLock = it }
-                            data?.bool("observing")?.let { session.setObserving(it) }
-                        }
-                        "slime.user.override" -> when (data?.str("action")) {
-                            "confirm" -> session.confirmed = true
-                            "takeover" -> session.setObserving(false)
-                            "undo" -> {
-                                session.walking = false
-                                session.confirmed = false
-                            }
-                        }
-                        else -> continue
-                    }
-                    pushRenderContext()
-                    pushPlan()
+                    is PlanOutcome.Blocked -> push(
+                        Envelope(
+                            id = session.nextId("blocked"),
+                            type = "slime.ui-blocked",
+                            source = "hub.policy-gate",
+                            taskId = TASK_ID,
+                            data = buildJsonObject {
+                                put("explanations", JsonPrimitive(outcome.explanations.joinToString(" / ")))
+                            },
+                        )
+                    )
                 }
             }
-            staticFiles("/", File(webDist))
+
+            pushRenderContext()
+            pushPlan()
+
+            for (frame in incoming) {
+                if (frame !is Frame.Text) continue
+                val envelope = runCatching { EnvelopeCodec.decode(frame.readText()) }.getOrNull()
+                    ?: continue
+                val data = envelope.data as? JsonObject
+                when (envelope.type) {
+                    "slime.context.fact" -> {
+                        session.walking = data?.bool("walking") ?: session.walking
+                        session.confirmed = false
+                    }
+                    "slime.user.setting" -> {
+                        data?.bool("highRisk")?.let { session.highRisk = it; session.confirmed = false }
+                        data?.bool("layoutLock")?.let { session.layoutLock = it }
+                        data?.bool("observing")?.let { session.setObserving(it) }
+                    }
+                    "slime.user.override" -> when (data?.str("action")) {
+                        "confirm" -> session.confirmed = true
+                        "takeover" -> session.setObserving(false)
+                        "undo" -> {
+                            session.walking = false
+                            session.confirmed = false
+                        }
+                    }
+                    else -> continue
+                }
+                pushRenderContext()
+                pushPlan()
+            }
         }
-    }.start(wait = true)
+        val dist = webDist?.let(::File)
+        if (dist != null && dist.isDirectory) staticFiles("/", dist)
+    }
 }
 
 private fun JsonObject.bool(key: String): Boolean? =
