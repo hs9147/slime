@@ -144,6 +144,7 @@ class VariantPlanner(private val engine: PolicyEngine) {
                 componentId = c.role,
                 pattern = contentPattern,
                 density = density,
+                accessibility = Accessibility(name = c.label ?: c.role),
             )
             // 워치는 1차 행동 하나, 글래스는 행동 없음, 그 외 최대 3개
             val actionLimit = when (surface) {
@@ -158,6 +159,7 @@ class VariantPlanner(private val engine: PolicyEngine) {
                     implementation = "button",
                     actionId = "act.$action",
                     risk = c.risk,
+                    accessibility = Accessibility(name = c.actionLabels[action] ?: action),
                 )
             }
         }

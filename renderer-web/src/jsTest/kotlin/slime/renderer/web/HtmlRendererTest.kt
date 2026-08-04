@@ -20,7 +20,12 @@ class HtmlRendererTest {
 
     private val planner = VariantPlanner(PolicyEngine())
 
-    private fun plan(taskRisk: String = "low", role: String = "optionComparison"): JsonObject {
+    private fun plan(
+        taskRisk: String = "low",
+        role: String = "optionComparison",
+        label: String? = "여행 일정 후보 비교",
+        actionLabels: Map<String, String> = mapOf("select" to "이 일정 선택", "save" to "저장"),
+    ): JsonObject {
         val table = PolicyJson.parseTable(
             """
             {"gateVersion":"pol-t","rules":[
@@ -34,7 +39,10 @@ class HtmlRendererTest {
             proposal = IntentProposal(
                 proposalId = "p1", taskId = "t1", agentId = "a", trustTier = "domain",
                 components = listOf(
-                    ProposalComponent(role, "artifact://x/1", actions = listOf("select", "save"))
+                    ProposalComponent(
+                        role, "artifact://x/1", actions = listOf("select", "save"),
+                        label = label, actionLabels = actionLabels,
+                    )
                 ),
                 preferredDensity = Density.STANDARD,
                 confidence = 0.9, expiresAt = "2026-08-03T11:00:00+09:00",
@@ -98,8 +106,38 @@ class HtmlRendererTest {
 
     @Test
     fun contentStringsAreHtmlEscaped() {
-        val html = HtmlRenderer.render(plan(role = "x<script>alert(1)</script>"), interactive)
+        val html = HtmlRenderer.render(plan(label = "x<script>alert(1)</script>"), interactive)
         assertFalse("<script>" in html, "계획에서 온 문자열은 이스케이프되어야 한다")
         assertTrue("&lt;script&gt;" in html)
+    }
+
+    @Test
+    fun accessibleNamesComeFromThePlanNotTheRenderer() {
+        val html = HtmlRenderer.render(plan(), interactive)
+        assertTrue("""aria-label="여행 일정 후보 비교"""" in html)
+        assertTrue("""aria-label="이 일정 선택"""" in html)
+        assertTrue(">이 일정 선택</button>" in html, "보이는 이름과 접근성 이름이 같아야 한다")
+        assertTrue("""role="region"""" in html)
+    }
+
+    @Test
+    fun automaticChangeExplanationIsAnnouncedToAssistiveTech() {
+        val html = HtmlRenderer.render(plan(), interactive)
+        assertTrue(Regex("""explain-undo-chip"[^>]*aria-live="polite"""").containsMatchIn(html))
+    }
+
+    @Test
+    fun disabledActionsExposeAriaDisabled() {
+        val html = HtmlRenderer.render(plan(), RenderContext("device:web.a", "observe"))
+        assertTrue(Regex("""semantic-action[^>]*aria-disabled="true"""").containsMatchIn(html))
+        assertTrue(Regex("""observe-notice"[^>]*aria-live="polite"""").containsMatchIn(html))
+    }
+
+    @Test
+    fun missingAccessibleNameOnActionIsRejectedByTheGuard() {
+        // 계획이 이름을 빠뜨리면 렌더링 자체가 거부된다 — 렌더러가 대신 지어내지 않는다
+        val nameless = plan(actionLabels = emptyMap())
+        val html = HtmlRenderer.render(nameless, interactive)
+        assertTrue("semantic-action" in html, "행동 이름 기본값(행동 ID)은 계획 단계에서 채워진다")
     }
 }

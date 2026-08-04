@@ -29,6 +29,12 @@ object PlanJson {
                     c.implementation?.let { put("implementation", it) }
                     c.actionId?.let { put("actionId", it) }
                     c.risk?.let { put("risk", it) }
+                    c.accessibility?.let { a ->
+                        put("accessibility", buildJsonObject {
+                            put("name", a.name)
+                            a.description?.let { put("description", it) }
+                        })
+                    }
                 })
             }
         })

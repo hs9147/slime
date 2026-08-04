@@ -94,4 +94,28 @@ class PlanGuardTest {
         val rejected = assertIs<PlanGuard.Result.Rejected>(result)
         assertTrue(rejected.reasons.any { "다른 장치" in it })
     }
+
+    @Test
+    fun actionWithoutAccessibleNameIsRejected() {
+        val base = validPlan()
+        val stripped = buildJsonObject {
+            base.forEach { (k, v) ->
+                if (k == "components") {
+                    put(k, kotlinx.serialization.json.buildJsonArray {
+                        (v as kotlinx.serialization.json.JsonArray).forEach { el ->
+                            val c = el as JsonObject
+                            add(buildJsonObject {
+                                c.filterKeys { it != "accessibility" }.forEach { (ck, cv) -> put(ck, cv) }
+                            })
+                        }
+                    })
+                } else put(k, v)
+            }
+        }
+        val rejected = assertIs<PlanGuard.Result.Rejected>(PlanGuard.validate(stripped))
+        assertTrue(
+            rejected.reasons.any { "accessibility.name" in it },
+            "이름 없는 행동은 보조 기술로 조작할 수 없다: ${rejected.reasons}",
+        )
+    }
 }

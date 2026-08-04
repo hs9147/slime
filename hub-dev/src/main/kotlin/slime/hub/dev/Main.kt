@@ -98,6 +98,12 @@ private fun proposal() = IntentProposal(
             actions = listOf("select", "expand", "save"),
             risk = "low",
             privacy = "personal",
+            label = "여행 일정 후보 비교",
+            actionLabels = mapOf(
+                "select" to "이 일정 선택",
+                "expand" to "자세히 보기",
+                "save" to "저장",
+            ),
         )
     ),
     preferredDensity = Density.STANDARD,

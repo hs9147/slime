@@ -83,7 +83,17 @@
           "type": "string",
           "description": "SemanticAction인 경우 동작 ID. 위험 등급과 함께 불변."
         },
-        "risk": { "$ref": "common.schema.json#/$defs/riskLevel" }
+        "risk": { "$ref": "common.schema.json#/$defs/riskLevel" },
+        "accessibility": {
+          "type": "object",
+          "description": "표현 형태와 분리된 의미 정보. 렌더러는 이를 보조 기술에 전달한다.",
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "description": { "type": "string" }
+          },
+          "required": ["name"],
+          "additionalProperties": false
+        }
       },
       "required": ["componentId", "pattern"],
       "additionalProperties": false

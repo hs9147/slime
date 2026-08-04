@@ -23,6 +23,10 @@ data class ProposalComponent(
     val actions: List<String> = emptyList(),
     val risk: String = "low",
     val privacy: String = "personal",
+    /** 사람이 읽는 이름. 생략하면 role을 쓴다. */
+    val label: String? = null,
+    /** 행동 ID → 사람이 읽는 이름. 생략한 행동은 행동 ID를 쓴다. */
+    val actionLabels: Map<String, String> = emptyMap(),
 )
 
 enum class Density(val wire: String) {
@@ -76,7 +80,16 @@ data class PlanComponent(
     val implementation: String? = null,
     val actionId: String? = null,
     val risk: String? = null,
+    val accessibility: Accessibility? = null,
 )
+
+/**
+ * 표현 형태와 분리된 의미 정보 (HIG §10).
+ *
+ * 버튼이든 음성 명령이든 공간 라벨이든 같은 이름·설명을 갖는다.
+ * 렌더러는 이 값을 보조 기술에 그대로 전달해야 한다.
+ */
+data class Accessibility(val name: String, val description: String? = null)
 
 sealed class PlanOutcome {
     /** 렌더러로 전달 가능한 계획. verdict는 ALLOW(즉시 적용) 또는 REQUIRE_CONFIRMATION(Propose 경로). */

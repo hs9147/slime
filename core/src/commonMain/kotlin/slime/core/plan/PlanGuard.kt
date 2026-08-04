@@ -60,9 +60,17 @@ object PlanGuard {
             reasons += "components 비어 있음"
         } else {
             components.forEachIndexed { i, el ->
-                val pattern = runCatching { el.jsonObject.str("pattern") }.getOrNull()
+                val component = runCatching { el.jsonObject }.getOrNull()
+                val pattern = component?.str("pattern")
                 if (pattern !in KNOWN_PATTERNS) {
                     reasons += "components[$i]: 허용 목록 밖의 패턴 '$pattern'"
+                }
+                // 행동은 이름이 없으면 보조 기술로 조작할 수 없다 (HIG §10)
+                if (pattern == "SemanticAction") {
+                    val name = (component?.get("accessibility") as? JsonObject)?.str("name")
+                    if (name.isNullOrEmpty()) {
+                        reasons += "components[$i]: SemanticAction에 accessibility.name 없음"
+                    }
                 }
             }
         }

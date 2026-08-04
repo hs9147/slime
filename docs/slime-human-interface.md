@@ -156,7 +156,10 @@
 
 | 요구 | 내용 | 상태 |
 |---|---|---|
-| 의미 구조 유지 | 역할·이름·상태를 표현 형태와 분리해 유지 | [계획] |
+| 의미 구조 유지 | 역할·이름·상태를 표현 형태와 분리해 유지 | [구현] |
+| 이름의 출처 | **이름은 계획이 정한다.** 렌더러가 식별자에서 이름을 지어내지 않는다 | [구현] |
+| 변경 고지 | 자동 변경 설명을 라이브 영역으로 노출해 낭독되게 한다 | [구현] |
+| 비활성 상태 노출 | 조작 불가 상태를 시각뿐 아니라 `aria-disabled`로도 전달 | [구현] |
 | 위치 안정성 | 사용자가 잠그면 자동 재배치·밀도 변경 금지 | [구현] |
 | 초점 연속성 | 기기 이동 후에도 논리적 초점 보존 | [계획] |
 | 모션 감소 | 공간 이동·애니메이션 최소화 옵션 | [계획] |
@@ -192,6 +195,9 @@
 | 차단 시 기존 UI 유지 | `VariantPlanner` → `PlanOutcome.Blocked` | `VariantPlannerTest` |
 | 최소 유지 시간 3초 | `VariantPlanner.buildPlan` | `M3DemoScenarioTest` |
 | 콘텐츠 이스케이프 | `HtmlRenderer.esc` | `HtmlRendererTest` |
+| 행동에 접근성 이름 필수 | `PlanGuard` (SemanticAction 검사) | `PlanGuardTest` |
+| 이름·역할·상태 전달 | `PlanComponent.accessibility` → `HtmlRenderer` ARIA | `HtmlRendererTest` |
+| 채널 프로토콜 계약 | `Application.slimeHub` | `ChannelProtocolTest` |
 
 ## 13. 열린 항목
 

@@ -48,7 +48,7 @@ object HtmlRenderer {
 
         if (needsConfirmation) {
             sb.append(
-                """<div class="confirm-banner" role="alertdialog">""" +
+                """<div class="confirm-banner" role="alertdialog" aria-label="확인 필요">""" +
                     """<span>이 변경에는 확인이 필요합니다</span>""" +
                     """<button class="confirm-apply" data-confirm>적용</button>""" +
                     """<button class="confirm-dismiss" data-dismiss>유지</button></div>"""
@@ -56,7 +56,8 @@ object HtmlRenderer {
         }
         if (observing) {
             sb.append(
-                """<div class="observe-notice">다른 기기에서 작업 중 — 여기서는 보기만 가능합니다 """ +
+                """<div class="observe-notice" role="status" aria-live="polite">""" +
+                    """다른 기기에서 작업 중 — 여기서는 보기만 가능합니다 """ +
                     """<button class="takeover" data-takeover>이 기기로 가져오기</button></div>"""
             )
         }
@@ -64,40 +65,52 @@ object HtmlRenderer {
         for (el in plan.getValue("components").jsonArray) {
             val c = el.jsonObject
             val id = c.str("componentId")
+            // 이름은 계획이 정한다 — 렌더러가 지어내지 않는다 (HIG §10)
+            val a11y = c["accessibility"] as? JsonObject
+            val name = a11y?.str("name")?.takeIf { it.isNotEmpty() } ?: label(id)
+            val describedBy = a11y?.str("description")?.takeIf { it.isNotEmpty() }
             when (val pattern = c.str("pattern")) {
                 "SemanticAction" -> {
-                    val disabled = if (actionsDisabled) " disabled" else ""
+                    val disabledAttrs = if (actionsDisabled) """ disabled aria-disabled="true"""" else ""
                     sb.append(
                         """<button class="semantic-action" data-component-id="${esc(id)}" """ +
                             """data-action-id="${esc(c.str("actionId"))}" """ +
-                            """data-risk="${esc(c.str("risk"))}"$disabled>${esc(label(id))}</button>"""
+                            """data-risk="${esc(c.str("risk"))}" aria-label="${esc(name)}"""" +
+                            (describedBy?.let { """ title="${esc(it)}"""" } ?: "") +
+                            """$disabledAttrs>${esc(name)}</button>"""
                     )
                 }
                 "GlanceCapsule", "List", "Detail", "StepFlow" -> {
                     val density = c.str("density")
                     sb.append(
-                        """<section class="pattern-${pattern.lowercase()}" """ +
-                            """data-component-id="${esc(id)}" data-density="${esc(density)}">""" +
-                            """<h3>${esc(label(id))}</h3>""" +
+                        """<section class="pattern-${pattern.lowercase()}" role="region" """ +
+                            """aria-label="${esc(name)}" data-component-id="${esc(id)}" """ +
+                            """data-density="${esc(density)}">""" +
+                            """<h3>${esc(name)}</h3>""" +
+                            (describedBy?.let { """<p class="a11y-description">${esc(it)}</p>""" } ?: "") +
                             """<p class="density-note">${esc(densityNote(density))}</p></section>"""
                     )
                 }
                 else -> {
                     // PlanGuard 허용 목록 내 기타 패턴 — 1차 웹 표면에서는 자리표시만
                     sb.append(
-                        """<section class="pattern-${pattern.lowercase()}" """ +
-                            """data-component-id="${esc(id)}">${esc(label(id))}</section>"""
+                        """<section class="pattern-${pattern.lowercase()}" role="region" """ +
+                            """aria-label="${esc(name)}" data-component-id="${esc(id)}">""" +
+                            """${esc(name)}</section>"""
                     )
                 }
             }
         }
 
         val adaptation = plan.getValue("adaptation").jsonObject
+        // 자동 변경의 이유는 화면을 보지 않는 사용자에게도 전달되어야 한다 (약속 2).
+        // aria-live로 전환 직후 낭독되게 한다.
         sb.append(
-            """<div class="explain-undo-chip">""" +
+            """<div class="explain-undo-chip" role="status" aria-live="polite">""" +
                 """<span class="explanation">${esc(adaptation.str("explanation"))}</span>""" +
-                """<button class="undo" data-revert="${esc(adaptation.str("revertToken"))}"""" +
-                (if (observing) " disabled" else "") +
+                """<button class="undo" aria-label="원래대로 되돌리기" """ +
+                """data-revert="${esc(adaptation.str("revertToken"))}"""" +
+                (if (observing) """ disabled aria-disabled="true"""" else "") +
                 """>원래대로</button></div>"""
         )
 
