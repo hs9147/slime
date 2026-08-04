@@ -94,7 +94,7 @@
 | **SplitAttentionGuard** | 고부하 시 UI 축소 | 안전 정보는 축소 대상에서 제외 | [구현(밀도 상한으로)] |
 | **ConfidenceBadge** | 추정과 사실 구분 | **추정이 결과를 실제로 바꿨을 때만** 붙인다. 표면 제약 같은 사실에는 붙이지 않는다 | [구현] |
 | **PrivacyVeil** | 주변인에게 민감정보 은폐 | **가리되 포기하지 않는다.** 무엇이 가려졌는지는 남기고, 개인 기기에서는 본인이 원문을 볼 수 있다. 공용 화면에서는 원문 보기를 두지 않는다 | [구현] |
-| **DegradedModeShell** | 오프라인·저전력 동작 | 핵심 기능과 오류 상태는 보존 | [계획] |
+| **DegradedModeShell** | 연결 끊김·저전력 동작 | **화면은 남기고 조작만 막는다.** 끊긴 채 누른 조작이 재연결 뒤 조용히 실행되면 안 된다 | [구현: 연결 끊김] |
 
 ## 6. 소유권과 입력
 
@@ -170,7 +170,8 @@
 | 변경 고지 | 자동 변경 설명을 라이브 영역으로 노출해 낭독되게 한다 | [구현] |
 | 비활성 상태 노출 | 조작 불가 상태를 시각뿐 아니라 `aria-disabled`로도 전달 | [구현] |
 | 위치 안정성 | 사용자가 잠그면 자동 재배치·밀도 변경 금지 | [구현] |
-| 초점 연속성 | 기기 이동 후에도 논리적 초점 보존 | [계획] |
+| 초점 연속성 | 자동 적응으로 화면을 다시 그려도 초점을 잃지 않는다. 있던 자리가 남아 있으면 그 자리로, 사라지거나 **비활성화되었으면** 그것이 속한 컴포넌트로 올린다 | [구현: 같은 기기 내] |
+| 초점 연속성 (기기 간) | 기기 이동 후에도 논리적 초점 보존 | [계획] |
 | 모션 감소 | 공간 이동·애니메이션 최소화 옵션 | [계획] |
 | 대체 모달리티 | 시각·청각·촉각 중 하나만 강요하지 않음 | [계획] |
 
@@ -211,6 +212,8 @@
 | 저신뢰 시 고위험 보류 | `hub-dev` 정책 `trust.low-confidence-high-risk` | `ChannelProtocolTest` |
 | 노출 위험 시 가림 후보 | `VariantPlanner` veil 후보 루프 | `VariantPlannerTest` |
 | 원문 보기의 표면별 차등 | `VariantPlanner.renderComponents` | `VariantPlannerTest` |
+| 끊김 시 조작 차단·화면 유지 | `HtmlRenderer` (`RenderContext.connected`) | `HtmlRendererTest` |
+| 초점 복원 규칙 | `FocusContinuity.nextFocus` + `Main.restoreFocus` | `FocusContinuityTest` |
 
 ## 13. 열린 항목
 

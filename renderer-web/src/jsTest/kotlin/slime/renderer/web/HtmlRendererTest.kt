@@ -96,6 +96,35 @@ class HtmlRendererTest {
     }
 
     @Test
+    fun disconnectedChannelKeepsTheScreenButStopsInput() {
+        val html = HtmlRenderer.render(
+            plan(),
+            RenderContext("device:web.a", "interactive", connected = false),
+        )
+        assertTrue("degraded-shell" in html)
+        assertTrue("연결이 끊겨" in html)
+        assertTrue(Regex("""degraded-shell"[^>]*aria-live="polite"""").containsMatchIn(html))
+        // 끊긴 채로 누르면 나중에 조용히 실행된다 — 행동과 되돌리기 모두 막는다
+        assertTrue(Regex("""semantic-action[^>]*aria-disabled="true"""").containsMatchIn(html))
+        assertTrue(Regex("""class="undo"[^>]*disabled""").containsMatchIn(html))
+        // 화면 자체는 남는다
+        assertTrue("여행 일정 후보 비교" in html)
+    }
+
+    @Test
+    fun connectedChannelLeavesActionsUsable() {
+        val html = HtmlRenderer.render(plan(), interactive)
+        assertFalse("degraded-shell" in html)
+    }
+
+    @Test
+    fun componentsAreFocusableSoFocusCanBeRestored() {
+        val html = HtmlRenderer.render(plan(), interactive)
+        assertTrue(Regex("""<section[^>]*tabindex="-1"""").containsMatchIn(html))
+        assertTrue(Regex("""ui-plan"[^>]*tabindex="-1"""").containsMatchIn(html))
+    }
+
+    @Test
     fun tamperedPlanWithoutPolicyDecisionIsRejected() {
         val stripped = buildJsonObject {
             plan().filterKeys { it != "policyDecision" }.forEach { (k, v) -> put(k, v) }

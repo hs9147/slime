@@ -12,6 +12,7 @@ import org.w3c.dom.HTMLInputElement
 import slime.core.bus.Envelope
 import slime.core.channel.ChannelState
 import slime.core.channel.EnvelopeChannel
+import slime.core.plan.FocusContinuity
 
 /**
  * 웹 렌더러 진입점.
@@ -24,6 +25,7 @@ private const val DEVICE = "device:web.a"
 private object ClientState {
     var grant: String = "observe"      // Hub의 render.context가 도착하기 전까지는 보수적으로
     var confirmed: Boolean = false
+    var connected: Boolean = false
     var currentPlan: JsonObject? = null
     var seq: Int = 0
     fun nextId(prefix: String) = "web-$prefix-${++seq}"
@@ -64,11 +66,36 @@ private fun send(type: String, data: JsonObject) {
 private fun renderCurrent() {
     val app = document.getElementById("app") as? HTMLElement ?: return
     val plan = ClientState.currentPlan ?: return
+
+    // 다시 그리기 전에 지금 어디에 초점이 있었는지 기억한다
+    val previousFocus = (document.activeElement as? HTMLElement)?.getAttribute("data-component-id")
+
     app.innerHTML = HtmlRenderer.render(
         plan,
-        RenderContext(DEVICE, ClientState.grant, ClientState.confirmed),
+        RenderContext(DEVICE, ClientState.grant, ClientState.confirmed, ClientState.connected),
     )
     wire(app)
+    restoreFocus(app, previousFocus)
+}
+
+/** 자동 적응이 키보드 사용자의 자리를 빼앗지 않게 한다 (HIG §10). */
+private fun restoreFocus(app: HTMLElement, previousFocus: String?) {
+    // 비활성 요소는 초점을 받지 못한다 — 후보에서 빼야 상위 컴포넌트로 올라간다.
+    // (observe로 전환되면 행동이 비활성화되므로 이 경로가 실제로 쓰인다)
+    val available = app.querySelectorAll("[data-component-id]").asList()
+        .mapNotNull { it as? HTMLElement }
+        .filterNot { it.hasAttribute("disabled") }
+        .mapNotNull { it.getAttribute("data-component-id") }
+
+    val target = FocusContinuity.nextFocus(previousFocus, available)
+    val element = target?.let {
+        app.querySelector("[data-component-id=\"$it\"]") as? HTMLElement
+    }
+    when {
+        element != null -> element.focus()
+        // 되돌릴 자리가 없으면 최소한 화면 컨테이너까지만 올린다 — 문서 처음으로 튕기지 않게
+        previousFocus != null -> (app.querySelector(".ui-plan") as? HTMLElement)?.focus()
+    }
 }
 
 private fun wire(app: HTMLElement) {
@@ -134,6 +161,8 @@ fun main() {
     ws.onState { state ->
         setConnectionState(state)
         log("채널 상태: ${state.name}")
+        ClientState.connected = state == ChannelState.OPEN
+        renderCurrent() // 끊기면 조작을 막고, 다시 붙으면 되살린다
     }
     ws.onEnvelope(::onEnvelope)
     ws.connect()

@@ -6,11 +6,12 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import slime.core.plan.PlanGuard
 
-/** 렌더러가 아는 장치 관점의 상태 — Continuity grant와 Propose 승인 여부. */
+/** 렌더러가 아는 장치 관점의 상태 — Continuity grant, Propose 승인 여부, 채널 연결. */
 data class RenderContext(
     val deviceRef: String,
     val grant: String,          // "interactive" | "observe"
     val confirmed: Boolean = false, // requireConfirmation 계획의 사용자 승인 여부
+    val connected: Boolean = true,  // 채널이 끊기면 조작을 막는다 (DegradedModeShell)
 )
 
 /**
@@ -41,10 +42,21 @@ object HtmlRenderer {
 
         val needsConfirmation = accepted.verdict == "requireConfirmation" && !context.confirmed
         val observing = context.grant != "interactive"
-        val actionsDisabled = observing || needsConfirmation
+        // 끊긴 채널로 보낸 조작은 나중에 조용히 실행되어 사용자를 놀라게 한다 — 아예 막는다
+        val actionsDisabled = observing || needsConfirmation || !context.connected
 
         val sb = StringBuilder()
-        sb.append("""<div class="ui-plan" data-plan-id="${esc(plan.str("planId"))}">""")
+        sb.append(
+            """<div class="ui-plan" tabindex="-1" aria-label="현재 화면" """ +
+                """data-plan-id="${esc(plan.str("planId"))}">"""
+        )
+
+        if (!context.connected) {
+            sb.append(
+                """<div class="degraded-shell" role="status" aria-live="polite">""" +
+                    """연결이 끊겨 마지막 화면을 유지합니다 — 다시 연결되면 이어집니다</div>"""
+            )
+        }
 
         if (needsConfirmation) {
             sb.append(
@@ -58,7 +70,9 @@ object HtmlRenderer {
             sb.append(
                 """<div class="observe-notice" role="status" aria-live="polite">""" +
                     """다른 기기에서 작업 중 — 여기서는 보기만 가능합니다 """ +
-                    """<button class="takeover" data-takeover>이 기기로 가져오기</button></div>"""
+                    """<button class="takeover" data-takeover""" +
+                    (if (!context.connected) """ disabled aria-disabled="true"""" else "") +
+                    """>이 기기로 가져오기</button></div>"""
             )
         }
 
@@ -83,7 +97,7 @@ object HtmlRenderer {
                 "PrivacyVeil" -> {
                     // 내용은 가리되 무엇이 가려졌는지는 알려준다
                     sb.append(
-                        """<section class="pattern-privacyveil" role="region" """ +
+                        """<section class="pattern-privacyveil" role="region" tabindex="-1" """ +
                             """aria-label="${esc(name)} — ${esc(describedBy ?: "내용 가림")}" """ +
                             """data-component-id="${esc(id)}">""" +
                             """<h3>${esc(name)}</h3>""" +
@@ -106,7 +120,7 @@ object HtmlRenderer {
                 "GlanceCapsule", "List", "Detail", "StepFlow" -> {
                     val density = c.str("density")
                     sb.append(
-                        """<section class="pattern-${pattern.lowercase()}" role="region" """ +
+                        """<section class="pattern-${pattern.lowercase()}" role="region" tabindex="-1" """ +
                             """aria-label="${esc(name)}" data-component-id="${esc(id)}" """ +
                             """data-density="${esc(density)}">""" +
                             """<h3>${esc(name)}</h3>""" +
@@ -133,7 +147,7 @@ object HtmlRenderer {
                 """<span class="explanation">${esc(adaptation.str("explanation"))}</span>""" +
                 """<button class="undo" aria-label="원래대로 되돌리기" """ +
                 """data-revert="${esc(adaptation.str("revertToken"))}"""" +
-                (if (observing) """ disabled aria-disabled="true"""" else "") +
+                (if (observing || !context.connected) """ disabled aria-disabled="true"""" else "") +
                 """>원래대로</button></div>"""
         )
 
