@@ -58,7 +58,10 @@ class VariantPlannerTest {
         snapshotRef = "snapshot://task/seoul/v12",
     )
 
-    private val walking = ContextFactView("cf-91", "mobility", "walking", 0.86)
+    private val walking = ContextFactView(
+        "cf-91", "mobility", "walking", 0.86,
+        sources = listOf("watch.imu"), sensitivity = "behavioral",
+    )
 
     @Test
     fun watchWhileWalkingProducesSummaryGlanceWithSingleAction() {
@@ -245,6 +248,35 @@ class VariantPlannerTest {
             plan.components.none { it.pattern == "ProgressiveReveal" },
             "가린 내용을 펼칠 수 있게 두면 가린 의미가 없다",
         )
+    }
+
+    @Test
+    fun everyFactUsedIsDisclosedEvenIfItChangedNothing() {
+        // 임계 미만이라 형태를 바꾸지 못한 추정도 수집·사용된 것은 사실이다
+        val faint = ContextFactView(
+            "cf-99", "mobility", "walking", 0.4,
+            sources = listOf("watch.imu"), sensitivity = "behavioral",
+        )
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable", facts = listOf(faint)))
+        ).plan
+
+        assertEquals(
+            listOf(SensingDisclosure("mobility", listOf("watch.imu"), "behavioral")),
+            plan.sensing,
+        )
+        assertTrue(
+            plan.components.none { it.pattern == "ConfidenceBadge" },
+            "공개는 수집 사실을, 배지는 형태 변경을 알린다 — 목적이 다르다",
+        )
+    }
+
+    @Test
+    fun planWithoutFactsDisclosesNothing() {
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable"))
+        ).plan
+        assertTrue(plan.sensing.isEmpty())
     }
 
     @Test

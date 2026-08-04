@@ -141,9 +141,21 @@ private fun Session.planNow(): PlanOutcome = planner.plan(
         target = DeviceView(WEB_DEVICE, "web"),
         facts = buildList {
             if (walking) {
-                add(ContextFactView("cf-mob", "mobility", "walking", if (uncertain) 0.55 else 0.86))
+                add(
+                    ContextFactView(
+                        "cf-mob", "mobility", "walking", if (uncertain) 0.55 else 0.86,
+                        sources = listOf("watch.imu"), sensitivity = "behavioral",
+                    )
+                )
             }
-            if (bystander) add(ContextFactView("cf-soc", "socialContext", "bystanderPresent", 0.9))
+            if (bystander) {
+                add(
+                    ContextFactView(
+                        "cf-soc", "socialContext", "bystanderPresent", 0.9,
+                        sources = listOf("glasses.camera"), sensitivity = "social",
+                    )
+                )
+            }
         },
         userSettings = mapOf("layoutStabilityLock" to layoutLock),
         trigger = if (walking) "context:mobility" else "demo:init",

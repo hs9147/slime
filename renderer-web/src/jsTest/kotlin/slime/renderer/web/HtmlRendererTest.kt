@@ -220,6 +220,29 @@ class HtmlRendererTest {
     }
 
     @Test
+    fun activeSensingIsAlwaysVisibleWithItsSource() {
+        val html = HtmlRenderer.render(
+            plan(
+                facts = listOf(
+                    ContextFactView(
+                        "cf-1", "mobility", "walking", 0.86,
+                        sources = listOf("watch.imu"), sensitivity = "behavioral",
+                    )
+                )
+            ),
+            interactive,
+        )
+        assertTrue("sensing-disclosure" in html)
+        assertTrue("관찰 중 · mobility (watch.imu)" in html)
+        assertTrue("지금 이 화면이 근거로 삼는 센싱" in html, "보조 기술에도 알린다")
+    }
+
+    @Test
+    fun noSensingMeansNoDisclosureBadge() {
+        assertFalse("sensing-disclosure" in HtmlRenderer.render(plan(), interactive))
+    }
+
+    @Test
     fun planWithoutEstimateHasNoBadge() {
         assertFalse("confidence-badge" in HtmlRenderer.render(plan(), interactive))
     }

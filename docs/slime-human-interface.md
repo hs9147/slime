@@ -160,7 +160,10 @@
 | 가려도 무엇이 가려졌는지는 알려준다 (제목은 남기고 내용만 가린다) | [구현] |
 | **가림은 숨기는 것이 아니라 보내지 않는 것이다** — 가린 내용은 기기 DOM에도 존재하지 않는다 | [구현] |
 | 개인 기기에서는 본인이 원문을 확인할 수 있다. 공용 화면에서는 제공하지 않는다 | [구현] |
-| 카메라·마이크가 활성일 때 지속적인 시각 신호를 유지한다 | [계획] |
+| **근거로 삼은 센싱은 언제나 밝힌다** — 형태를 바꿨는지와 무관하게, 수집·사용했으면 표시한다 | [구현] |
+| 밝히지 않은 계획은 렌더링되지 않는다 (방어선에서 거부) | [구현] |
+| 표시는 상주한다 — 접었다 펴는 정보가 아니다 | [구현] |
+| 카메라·마이크 자체의 하드웨어 활성 신호 | [계획: 센서 보유 기기 렌더러] |
 
 ## 10. 접근성
 
@@ -219,6 +222,7 @@
 | 가린 컴포넌트 무내용 | `PlanGuard` (PrivacyVeil text 검사) | `PlanGuardTest`, `VariantPlannerTest` |
 | 상세는 접어서 전달 | `VariantPlanner` ProgressiveReveal 생성 | `VariantPlannerTest`, `HtmlRendererTest` |
 | 인계 토큰의 초점 운반 | `HandoffInfo.focusComponentId` | `ContinuityManagerTest`, `ChannelProtocolTest` |
+| 센싱 공개 강제 | `PlanGuard` (basedOn.contextFacts ↔ sensing) | `PlanGuardTest`, `VariantPlannerTest` |
 
 ## 13. 열린 항목
 

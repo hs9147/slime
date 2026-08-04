@@ -156,6 +156,10 @@ class VariantPlanner(private val engine: PolicyEngine) {
             gateVersion = gateVersion,
             verdict = verdict,
             auditRef = "au-$planId",
+            // 형태를 바꿨든 아니든, 근거로 삼은 센싱은 모두 밝힌다
+            sensing = request.facts.map {
+                SensingDisclosure(it.kind, it.sources, it.sensitivity)
+            },
         )
     }
 

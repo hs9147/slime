@@ -90,6 +90,16 @@ object PlanGuard {
             }
         }
 
+        // 센싱을 근거로 삼았다면 무엇을 썼는지 밝혀야 한다 (제안서 §프라이버시 원칙).
+        // 밝히지 않은 계획은 사용자가 관찰 사실을 알 방법이 없으므로 거부한다.
+        val usedFacts = runCatching {
+            ((plan["basedOn"] as? JsonObject)?.get("contextFacts") as? JsonArray)?.size
+        }.getOrNull() ?: 0
+        val disclosed = runCatching { (plan["sensing"] as? JsonArray)?.size }.getOrNull() ?: 0
+        if (usedFacts > 0 && disclosed == 0) {
+            reasons += "센싱을 근거로 삼았으나 sensing 공개가 없음 — 관찰 사실을 숨긴 계획"
+        }
+
         if (expectedDevice != null) {
             val target = plan.str("target")
             if (target != expectedDevice) {

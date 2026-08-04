@@ -51,6 +51,20 @@
       "required": ["trigger", "explanation", "revertToken"],
       "additionalProperties": false
     },
+    "sensing": {
+      "type": "array",
+      "description": "이 계획이 근거로 삼은 센싱. basedOn.contextFacts가 비어 있지 않으면 반드시 있어야 한다.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "minLength": 1 },
+          "sensitivity": { "$ref": "common.schema.json#/$defs/sensitivity" },
+          "sources": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["kind", "sensitivity"],
+        "additionalProperties": false
+      }
+    },
     "policyDecision": {
       "type": "object",
       "properties": {

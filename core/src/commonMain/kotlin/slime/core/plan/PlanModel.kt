@@ -45,6 +45,21 @@ data class ContextFactView(
     val kind: String,
     val value: Any?,
     val confidence: Double,
+    /** 이 추정을 만든 센서. 사용자에게 무엇이 관찰되고 있는지 밝히는 근거다. */
+    val sources: List<String> = emptyList(),
+    val sensitivity: String = "environmental",
+)
+
+/**
+ * 이 계획이 근거로 삼은 센싱 (제안서 §프라이버시 원칙).
+ *
+ * 화면 형태를 바꿨는지와 무관하게, **수집·사용했다면 밝힌다**.
+ * (형태를 바꿨을 때만 붙는 ConfidenceBadge와는 목적이 다르다.)
+ */
+data class SensingDisclosure(
+    val kind: String,
+    val sources: List<String>,
+    val sensitivity: String,
 )
 
 data class PlanRequest(
@@ -75,6 +90,7 @@ data class UiPlan(
     val gateVersion: String,
     val verdict: Verdict,
     val auditRef: String,
+    val sensing: List<SensingDisclosure> = emptyList(),
 )
 
 data class PlanComponent(

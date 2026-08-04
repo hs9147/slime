@@ -19,7 +19,7 @@ class PlanGuardTest {
         """{"gateVersion":"pol-guard","rules":[]}"""
     )
 
-    private fun validPlan(): JsonObject {
+    private fun validPlan(facts: List<ContextFactView> = emptyList()): JsonObject {
         val planner = VariantPlanner(PolicyEngine())
         val request = PlanRequest(
             taskId = "t1", stateVersion = 3, taskRisk = "low",
@@ -32,6 +32,7 @@ class PlanGuardTest {
                 confidence = 0.9, expiresAt = "2026-08-03T11:00:00+09:00",
             ),
             target = DeviceView("device:web.a", "web"),
+            facts = facts,
             trigger = "demo", snapshotRef = "snapshot://t1/v3",
         )
         val plan = (planner.plan(table, request) as PlanOutcome.Planned).plan
@@ -125,6 +126,25 @@ class PlanGuardTest {
             rejected.reasons.any { "가림이 아니다" in it },
             "가린 컴포넌트가 내용을 싣고 오면 이미 기기에 도착한 것이다: ${rejected.reasons}",
         )
+    }
+
+    @Test
+    fun planThatUsedSensingWithoutDisclosingItIsRejected() {
+        val base = validPlan(facts = listOf(ContextFactView("cf-1", "mobility", "walking", 0.86)))
+        val hidden = buildJsonObject {
+            base.filterKeys { it != "sensing" }.forEach { (k, v) -> put(k, v) }
+        }
+        val rejected = assertIs<PlanGuard.Result.Rejected>(PlanGuard.validate(hidden))
+        assertTrue(
+            rejected.reasons.any { "관찰 사실을 숨긴" in it },
+            "센싱을 쓰고도 밝히지 않으면 사용자가 알 방법이 없다: ${rejected.reasons}",
+        )
+    }
+
+    @Test
+    fun planUsingSensingAndDisclosingItPasses() {
+        val plan = validPlan(facts = listOf(ContextFactView("cf-1", "mobility", "walking", 0.86)))
+        assertIs<PlanGuard.Result.Accepted>(PlanGuard.validate(plan))
     }
 
     @Test

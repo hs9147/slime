@@ -152,6 +152,22 @@ object HtmlRenderer {
             }
         }
 
+        // 무엇이 관찰되고 있는지는 화면에 상주해야 한다 — 접었다 펴는 정보가 아니다
+        val sensing = (plan["sensing"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        if (sensing.isNotEmpty()) {
+            val entries = sensing.joinToString(", ") { s ->
+                val sources = (s["sources"] as? JsonArray).orEmpty()
+                    .mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }
+                val where = if (sources.isEmpty()) "" else " (${sources.joinToString(", ")})"
+                "${s.str("kind")}$where"
+            }
+            sb.append(
+                """<p class="sensing-disclosure" role="note" """ +
+                    """aria-label="지금 이 화면이 근거로 삼는 센싱: ${esc(entries)}">""" +
+                    """관찰 중 · ${esc(entries)}</p>"""
+            )
+        }
+
         val adaptation = plan.getValue("adaptation").jsonObject
         // 자동 변경의 이유는 화면을 보지 않는 사용자에게도 전달되어야 한다 (약속 2).
         // aria-live로 전환 직후 낭독되게 한다.

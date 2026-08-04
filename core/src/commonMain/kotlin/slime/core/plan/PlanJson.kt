@@ -50,6 +50,19 @@ object PlanJson {
             put("revertToken", plan.revertToken)
             put("minHoldMs", plan.minHoldMs)
         })
+        if (plan.sensing.isNotEmpty()) {
+            put("sensing", buildJsonArray {
+                plan.sensing.forEach { s ->
+                    add(buildJsonObject {
+                        put("kind", s.kind)
+                        put("sensitivity", s.sensitivity)
+                        put("sources", buildJsonArray {
+                            s.sources.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+                        })
+                    })
+                }
+            })
+        }
         put("policyDecision", buildJsonObject {
             put("gateVersion", plan.gateVersion)
             put("verdict", when (plan.verdict) {
