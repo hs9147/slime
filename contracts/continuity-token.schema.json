@@ -28,7 +28,11 @@
       "properties": {
         "from": { "$ref": "common.schema.json#/$defs/deviceRef" },
         "reason": { "type": "string", "minLength": 1 },
-        "snapshotRef": { "$ref": "common.schema.json#/$defs/snapshotRef" }
+        "snapshotRef": { "$ref": "common.schema.json#/$defs/snapshotRef" },
+        "focusComponentId": {
+          "type": "string",
+          "description": "인계 시점의 논리적 초점. 받는 기기가 이 자리로 초점을 되돌린다."
+        }
       },
       "required": ["from", "reason", "snapshotRef"],
       "additionalProperties": false

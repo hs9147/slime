@@ -181,6 +181,48 @@ class ChannelProtocolTest {
     }
 
     @Test
+    fun focusSurvivesLeavingAndReturningToTheDevice() = hubTest {
+        expectContextThenPlan()
+
+        // 사용자가 어느 자리에 있는지 Hub에 알린다
+        sendEnvelope("slime.render.focus", buildJsonObject {
+            put("componentId", JsonPrimitive("optionComparison.save"))
+        }, id = "f1")
+
+        // 다른 기기가 작업을 가져감 → 이 기기는 관찰자
+        sendEnvelope("slime.user.setting", buildJsonObject {
+            put("observing", JsonPrimitive(true))
+        }, id = "c1")
+        val (away, _) = expectContextThenPlan()
+        assertEquals("observe", away.obj().str("grant"))
+        assertEquals(null, away.obj().str("restoreFocus"), "떠난 기기에 복귀 지시를 보내지 않는다")
+
+        // 다시 가져오면 있던 자리를 지시받는다
+        sendEnvelope("slime.user.override", buildJsonObject {
+            put("action", JsonPrimitive("takeover"))
+        }, id = "c2")
+        val (back, _) = expectContextThenPlan()
+        assertEquals("interactive", back.obj().str("grant"))
+        assertEquals("optionComparison.save", back.obj().str("restoreFocus"))
+    }
+
+    @Test
+    fun focusReportAloneDoesNotTriggerAReplan() = hubTest {
+        expectContextThenPlan()
+
+        sendEnvelope("slime.render.focus", buildJsonObject {
+            put("componentId", JsonPrimitive("optionComparison.save"))
+        }, id = "f1")
+
+        // 초점 보고가 계획을 다시 밀어냈다면 아래 응답 순서가 어긋난다
+        sendEnvelope("slime.context.fact", buildJsonObject {
+            put("walking", JsonPrimitive(true))
+        }, id = "c1")
+        val (_, plan) = expectContextThenPlan()
+        assertEquals("summary", plan.firstComponentDensity())
+    }
+
+    @Test
     fun malformedAndUnknownEnvelopesAreIgnoredWithoutBreakingTheSession() = hubTest {
         expectContextThenPlan()
 

@@ -26,6 +26,11 @@ private object ClientState {
     var grant: String = "observe"      // Hub의 render.context가 도착하기 전까지는 보수적으로
     var confirmed: Boolean = false
     var connected: Boolean = false
+    /** Hub가 인계 토큰으로 돌려준 초점 — 다음 렌더에서 한 번 사용한다. */
+    var pendingFocus: String? = null
+    var lastReportedFocus: String? = null
+    /** 렌더러가 스스로 초점을 옮기는 중 — 사용자가 이동한 것이 아니므로 보고하지 않는다. */
+    var restoringFocus: Boolean = false
     var currentPlan: JsonObject? = null
     var seq: Int = 0
     fun nextId(prefix: String) = "web-$prefix-${++seq}"
@@ -67,8 +72,11 @@ private fun renderCurrent() {
     val app = document.getElementById("app") as? HTMLElement ?: return
     val plan = ClientState.currentPlan ?: return
 
-    // 다시 그리기 전에 지금 어디에 초점이 있었는지 기억한다
-    val previousFocus = (document.activeElement as? HTMLElement)?.getAttribute("data-component-id")
+    // 인계로 돌아온 자리가 있으면 그것을 쓰고, 없으면 지금 초점을 기억한다.
+    // (기기를 떠나 있는 동안에는 이 기기의 activeElement가 자리를 알지 못한다)
+    val previousFocus = ClientState.pendingFocus
+        ?: (document.activeElement as? HTMLElement)?.getAttribute("data-component-id")
+    ClientState.pendingFocus = null
 
     app.innerHTML = HtmlRenderer.render(
         plan,
@@ -91,11 +99,14 @@ private fun restoreFocus(app: HTMLElement, previousFocus: String?) {
     val element = target?.let {
         app.querySelector("[data-component-id=\"$it\"]") as? HTMLElement
     }
+    // 복원 중의 focusin은 사용자의 이동이 아니다 — Hub에 보고하면 원래 자리를 덮어쓴다
+    ClientState.restoringFocus = true
     when {
         element != null -> element.focus()
         // 되돌릴 자리가 없으면 최소한 화면 컨테이너까지만 올린다 — 문서 처음으로 튕기지 않게
         previousFocus != null -> (app.querySelector(".ui-plan") as? HTMLElement)?.focus()
     }
+    ClientState.restoringFocus = false
 }
 
 private fun wire(app: HTMLElement) {
@@ -128,6 +139,10 @@ private fun onEnvelope(envelope: Envelope) {
         "slime.render.context" -> {
             ClientState.grant = data?.str("grant") ?: ClientState.grant
             ClientState.confirmed = data?.str("confirmed")?.toBooleanStrictOrNull() ?: false
+            data?.str("restoreFocus")?.let {
+                ClientState.pendingFocus = it
+                log("인계된 초점 복귀: $it")
+            }
         }
         "slime.ui-plan" -> {
             ClientState.currentPlan = data
@@ -166,6 +181,15 @@ fun main() {
     }
     ws.onEnvelope(::onEnvelope)
     ws.connect()
+
+    // 이 기기의 자리를 Hub에 알려 둔다 — 인계 시 토큰에 실려 다음 기기로 간다
+    document.addEventListener("focusin", { event ->
+        val id = (event.target as? HTMLElement)?.getAttribute("data-component-id")
+        if (!ClientState.restoringFocus && id != null && id != ClientState.lastReportedFocus) {
+            ClientState.lastReportedFocus = id
+            send("slime.render.focus", buildJsonObject { put("componentId", JsonPrimitive(id)) })
+        }
+    })
 
     bindToggle("toggle-walking", "slime.context.fact", "walking")
     bindToggle("toggle-uncertain", "slime.context.fact", "uncertain")

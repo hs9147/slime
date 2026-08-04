@@ -84,7 +84,7 @@
 | 패턴 | 목적 | 규칙 | 상태 |
 |---|---|---|---|
 | **SemanticAction** | 하나의 의도 동작 | 표현(버튼·음성·시선)이 바뀌어도 **동작 ID와 위험 등급은 불변** | [구현] |
-| **DeviceHandoff** | 다른 기기에서 계속 | 같은 연속성 토큰을 사용, 인계 실패 시 원래 기기 유지 | [구현(코어)] |
+| **DeviceHandoff** | 다른 기기에서 계속 | 같은 연속성 토큰을 사용, 인계 실패 시 원래 기기 유지. 토큰이 **논리적 초점도 함께** 나른다 | [구현] |
 
 ### 5.3 신뢰·안전 패턴
 
@@ -172,7 +172,8 @@
 | 비활성 상태 노출 | 조작 불가 상태를 시각뿐 아니라 `aria-disabled`로도 전달 | [구현] |
 | 위치 안정성 | 사용자가 잠그면 자동 재배치·밀도 변경 금지 | [구현] |
 | 초점 연속성 | 자동 적응으로 화면을 다시 그려도 초점을 잃지 않는다. 있던 자리가 남아 있으면 그 자리로, 사라지거나 **비활성화되었으면** 그것이 속한 컴포넌트로 올린다 | [구현: 같은 기기 내] |
-| 초점 연속성 (기기 간) | 기기 이동 후에도 논리적 초점 보존 | [계획] |
+| 초점 연속성 (기기 간) | 인계 토큰이 떠나는 기기의 자리를 실어 나른다. 돌아오면 그 자리로 복귀한다 | [구현] |
+| 초점 보고의 출처 | **렌더러가 스스로 옮긴 초점은 사용자의 자리가 아니다** — 보고하지 않는다 | [구현] |
 | 모션 감소 | 공간 이동·애니메이션 최소화 옵션 | [계획] |
 | 대체 모달리티 | 시각·청각·촉각 중 하나만 강요하지 않음 | [계획] |
 
@@ -217,6 +218,7 @@
 | 초점 복원 규칙 | `FocusContinuity.nextFocus` + `Main.restoreFocus` | `FocusContinuityTest` |
 | 가린 컴포넌트 무내용 | `PlanGuard` (PrivacyVeil text 검사) | `PlanGuardTest`, `VariantPlannerTest` |
 | 상세는 접어서 전달 | `VariantPlanner` ProgressiveReveal 생성 | `VariantPlannerTest`, `HtmlRendererTest` |
+| 인계 토큰의 초점 운반 | `HandoffInfo.focusComponentId` | `ContinuityManagerTest`, `ChannelProtocolTest` |
 
 ## 13. 열린 항목
 

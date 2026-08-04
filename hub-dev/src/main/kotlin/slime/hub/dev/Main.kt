@@ -20,6 +20,7 @@ import slime.core.channel.EnvelopeCodec
 import slime.core.continuity.Clock
 import slime.core.continuity.ContinuityManager
 import slime.core.continuity.Grant
+import slime.core.continuity.HandoffResult
 import slime.core.continuity.PrepareResult
 import slime.core.plan.ContextFactView
 import slime.core.plan.Density
@@ -65,6 +66,10 @@ private class Session {
     var highRisk = false
     var layoutLock = false
     var confirmed = false
+    /** 웹이 마지막으로 알려준 논리적 초점. 인계 시 토큰에 실어 보낸다. */
+    var reportedFocus: String? = null
+    /** 인계로 돌려받은 초점 — 다음 렌더 컨텍스트에 한 번 실어 보낸다. */
+    var focusToRestore: String? = null
     var previousPlanId = "initial"
     var previousPlan: JsonObject? = null
     var currentPlan: JsonObject? = null
@@ -83,8 +88,14 @@ private class Session {
         val holder = if (continuity.grantOf(TASK_ID, WEB_DEVICE) == Grant.INTERACTIVE) WEB_DEVICE else PHONE_DEVICE
         val target = if (observing) PHONE_DEVICE else WEB_DEVICE
         if (holder == target) return
-        continuity.handoff(TASK_ID, target, reason = "demoToggle") {
-            PrepareResult.Committed(12, "snapshot://task/$TASK_ID/v12")
+
+        val result = continuity.handoff(TASK_ID, target, reason = "demoToggle") {
+            // 떠나는 기기의 자리를 토큰에 실어 보낸다
+            PrepareResult.Committed(12, "snapshot://task/$TASK_ID/v12", reportedFocus)
+        }
+        // 웹이 다시 받았다면 그 자리로 초점을 되돌리게 한다
+        if (target == WEB_DEVICE && result is HandoffResult.Transferred) {
+            focusToRestore = result.token.handoff?.focusComponentId
         }
     }
 }
@@ -163,18 +174,22 @@ fun Application.slimeHub(webDist: String?) {
 
             // 렌더 컨텍스트(grant·승인 상태)는 항상 계획보다 먼저 보낸다 —
             // 렌더러가 최신 컨텍스트로 계획을 그리도록 순서를 고정한다.
-            suspend fun pushRenderContext() = push(
-                Envelope(
-                    id = session.nextId("ctx"),
-                    type = "slime.render.context",
-                    source = "hub.continuity",
-                    taskId = TASK_ID,
-                    data = buildJsonObject {
-                        put("grant", JsonPrimitive(session.webGrant().name.lowercase()))
-                        put("confirmed", JsonPrimitive(session.confirmed))
-                    },
+            suspend fun pushRenderContext() {
+                push(
+                    Envelope(
+                        id = session.nextId("ctx"),
+                        type = "slime.render.context",
+                        source = "hub.continuity",
+                        taskId = TASK_ID,
+                        data = buildJsonObject {
+                            put("grant", JsonPrimitive(session.webGrant().name.lowercase()))
+                            put("confirmed", JsonPrimitive(session.confirmed))
+                            session.focusToRestore?.let { put("restoreFocus", JsonPrimitive(it)) }
+                        },
+                    )
                 )
-            )
+                session.focusToRestore = null // 복귀 지시는 한 번만
+            }
 
             suspend fun pushPlan() {
                 when (val outcome = session.planNow()) {
@@ -227,6 +242,10 @@ fun Application.slimeHub(webDist: String?) {
                         data?.bool("highRisk")?.let { session.highRisk = it; session.confirmed = false }
                         data?.bool("layoutLock")?.let { session.layoutLock = it }
                         data?.bool("observing")?.let { session.setObserving(it) }
+                    }
+                    "slime.render.focus" -> {
+                        session.reportedFocus = data?.str("componentId")
+                        continue // 초점 보고만으로 다시 계획하지 않는다
                     }
                     "slime.user.override" -> when (data?.str("action")) {
                         "confirm" -> session.confirmed = true

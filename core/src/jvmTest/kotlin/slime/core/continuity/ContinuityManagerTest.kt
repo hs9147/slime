@@ -56,6 +56,19 @@ class ContinuityManagerTest {
     }
 
     @Test
+    fun handoffCarriesTheLogicalFocusToTheNextDevice() {
+        val cm = ContinuityManager(TestClock())
+        cm.issue("t1", watch, 12)
+
+        val result = cm.handoff("t1", foldable, "inputComplexityExceeded") {
+            PrepareResult.Committed(13, "snapshot://task/t1/v13", focusComponentId = "reply.body")
+        }
+
+        val token = assertIs<HandoffResult.Transferred>(result).token
+        assertEquals("reply.body", token.handoff?.focusComponentId, "기기가 바뀌어도 자리는 유지된다")
+    }
+
+    @Test
     fun failedPrepareLeavesTokenWithOriginalHolder() {
         val cm = ContinuityManager(TestClock())
         cm.issue("t1", watch, 12)
@@ -135,7 +148,7 @@ class ContinuityManagerTest {
         val cm = ContinuityManager(TestClock())
         cm.issue("t1", watch, 12)
         val result = cm.handoff("t1", foldable, "inputComplexityExceeded") {
-            PrepareResult.Committed(13, "snapshot://task/t1/v13")
+            PrepareResult.Committed(13, "snapshot://task/t1/v13", focusComponentId = "reply.body")
         }
         val token = assertIs<HandoffResult.Transferred>(result).token
 

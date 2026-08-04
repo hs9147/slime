@@ -20,11 +20,25 @@ data class ContinuityToken(
     val handoff: HandoffInfo? = null,
 )
 
-data class HandoffInfo(val from: String, val reason: String, val snapshotRef: String)
+data class HandoffInfo(
+    val from: String,
+    val reason: String,
+    val snapshotRef: String,
+    /**
+     * 인계 시점에 원 보유 기기가 놓여 있던 논리적 초점 (HIG §10).
+     * 받는 기기는 이 자리로 초점을 되돌린다 — 기기가 바뀌어도 사용자의 자리는 바뀌지 않는다.
+     */
+    val focusComponentId: String? = null,
+)
 
 /** 인계 준비 단계의 결과 — 현 보유 장치가 미커밋 입력을 커밋(또는 폐기)한 결과. */
 sealed class PrepareResult {
-    data class Committed(val stateVersion: Long, val snapshotRef: String) : PrepareResult()
+    data class Committed(
+        val stateVersion: Long,
+        val snapshotRef: String,
+        val focusComponentId: String? = null,
+    ) : PrepareResult()
+
     data class Failed(val reason: String) : PrepareResult()
 }
 
@@ -137,7 +151,12 @@ class ContinuityManager(
             is PrepareResult.Committed -> {
                 val token = newToken(
                     taskId, to, prepared.stateVersion,
-                    handoff = HandoffInfo(current.holder, reason, prepared.snapshotRef),
+                    handoff = HandoffInfo(
+                        from = current.holder,
+                        reason = reason,
+                        snapshotRef = prepared.snapshotRef,
+                        focusComponentId = prepared.focusComponentId,
+                    ),
                 )
                 state.interactive = token
                 state.observers.add(current.holder) // 강등: 표시 유지, 입력 차단
@@ -195,7 +214,9 @@ object TokenJson {
         token.handoff?.let { h ->
             append(",\"handoff\":{\"from\":\"").append(h.from)
             append("\",\"reason\":\"").append(h.reason)
-            append("\",\"snapshotRef\":\"").append(h.snapshotRef).append("\"}")
+            append("\",\"snapshotRef\":\"").append(h.snapshotRef).append('"')
+            h.focusComponentId?.let { append(",\"focusComponentId\":\"").append(it).append('"') }
+            append("}")
         }
         append("}")
     }
