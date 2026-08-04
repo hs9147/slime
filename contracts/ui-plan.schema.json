@@ -84,6 +84,10 @@
           "description": "SemanticAction인 경우 동작 ID. 위험 등급과 함께 불변."
         },
         "risk": { "$ref": "common.schema.json#/$defs/riskLevel" },
+        "confidence": {
+          "$ref": "common.schema.json#/$defs/confidence",
+          "description": "추정 신뢰도. ConfidenceBadge에 필수이며 추정 기반 컴포넌트에만 쓴다."
+        },
         "accessibility": {
           "type": "object",
           "description": "표현 형태와 분리된 의미 정보. 렌더러는 이를 보조 기술에 전달한다.",

@@ -147,6 +147,40 @@ class ChannelProtocolTest {
     }
 
     @Test
+    fun estimateShapedPlanCarriesAConfidenceBadge() = hubTest {
+        expectContextThenPlan()
+
+        sendEnvelope("slime.context.fact", buildJsonObject {
+            put("walking", JsonPrimitive(true))
+        }, id = "c1")
+        val (_, plan) = expectContextThenPlan()
+
+        val badge = plan.obj()["components"]!!.jsonArray
+            .map { it.jsonObject }
+            .single { it.str("pattern") == "ConfidenceBadge" }
+        assertEquals("0.86", badge.str("confidence"))
+    }
+
+    @Test
+    fun uncertainDetectionBlocksHighRiskChangeInsteadOfConfirming() = hubTest {
+        expectContextThenPlan()
+
+        sendEnvelope("slime.user.setting", buildJsonObject {
+            put("highRisk", JsonPrimitive(true))
+        }, id = "c1")
+        val (_, confirmable) = expectContextThenPlan()
+        assertEquals("requireConfirmation", confirmable.verdict(), "확신이 있으면 물어본다")
+
+        sendEnvelope("slime.context.fact", buildJsonObject {
+            put("walking", JsonPrimitive(true))
+            put("uncertain", JsonPrimitive(true))
+        }, id = "c2")
+        val (_, blocked) = expectContextThenPlan()
+        assertEquals("slime.ui-blocked", blocked.type, "확신이 없으면 묻지 않고 보류한다")
+        assertTrue("불확실" in blocked.obj().str("explanations")!!)
+    }
+
+    @Test
     fun malformedAndUnknownEnvelopesAreIgnoredWithoutBreakingTheSession() = hubTest {
         expectContextThenPlan()
 

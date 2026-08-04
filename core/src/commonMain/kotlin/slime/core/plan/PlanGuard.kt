@@ -72,6 +72,10 @@ object PlanGuard {
                         reasons += "components[$i]: SemanticAction에 accessibility.name 없음"
                     }
                 }
+                // 신뢰도 없는 추정 배지는 "추정"이라는 말만 남기고 정보를 주지 않는다
+                if (pattern == "ConfidenceBadge" && component?.get("confidence") == null) {
+                    reasons += "components[$i]: ConfidenceBadge에 confidence 없음"
+                }
             }
         }
 

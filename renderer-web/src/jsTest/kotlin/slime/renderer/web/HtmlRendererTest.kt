@@ -2,6 +2,7 @@ package slime.renderer.web
 
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import slime.core.plan.ContextFactView
 import slime.core.plan.Density
 import slime.core.plan.DeviceView
 import slime.core.plan.IntentProposal
@@ -25,6 +26,7 @@ class HtmlRendererTest {
         role: String = "optionComparison",
         label: String? = "여행 일정 후보 비교",
         actionLabels: Map<String, String> = mapOf("select" to "이 일정 선택", "save" to "저장"),
+        facts: List<ContextFactView> = emptyList(),
     ): JsonObject {
         val table = PolicyJson.parseTable(
             """
@@ -48,6 +50,7 @@ class HtmlRendererTest {
                 confidence = 0.9, expiresAt = "2026-08-03T11:00:00+09:00",
             ),
             target = DeviceView("device:web.a", "web"),
+            facts = facts,
             trigger = "demo", snapshotRef = "snapshot://t1/v3",
         )
         return PlanJson.toJson((planner.plan(table, request) as PlanOutcome.Planned).plan)
@@ -131,6 +134,21 @@ class HtmlRendererTest {
         val html = HtmlRenderer.render(plan(), RenderContext("device:web.a", "observe"))
         assertTrue(Regex("""semantic-action[^>]*aria-disabled="true"""").containsMatchIn(html))
         assertTrue(Regex("""observe-notice"[^>]*aria-live="polite"""").containsMatchIn(html))
+    }
+
+    @Test
+    fun confidenceBadgeShowsTheEstimateAsAnEstimate() {
+        val estimated = plan(facts = listOf(ContextFactView("cf-1", "mobility", "walking", 0.86)))
+        val html = HtmlRenderer.render(estimated, interactive)
+        assertTrue("confidence-badge" in html)
+        assertTrue("추정 · 신뢰도 86%" in html)
+        assertTrue("""role="note"""" in html)
+        assertTrue("신뢰도 86퍼센트" in html, "보조 기술에도 숫자가 전달되어야 한다")
+    }
+
+    @Test
+    fun planWithoutEstimateHasNoBadge() {
+        assertFalse("confidence-badge" in HtmlRenderer.render(plan(), interactive))
     }
 
     @Test

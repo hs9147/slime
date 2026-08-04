@@ -80,6 +80,18 @@ object HtmlRenderer {
                             """$disabledAttrs>${esc(name)}</button>"""
                     )
                 }
+                "ConfidenceBadge" -> {
+                    // 추정을 사실처럼 보여주지 않는다 (약속 5)
+                    val percent = c["confidence"]?.jsonPrimitive?.content
+                        ?.toDoubleOrNull()?.let { (it * 100).toInt() }
+                    val description = describedBy ?: "추정 정보"
+                    sb.append(
+                        """<p class="confidence-badge" role="note" """ +
+                            """data-component-id="${esc(id)}" """ +
+                            """aria-label="${esc(name)} — 신뢰도 ${percent ?: 0}퍼센트. ${esc(description)}">""" +
+                            """추정 · 신뢰도 ${percent ?: 0}%</p>"""
+                    )
+                }
                 "GlanceCapsule", "List", "Detail", "StepFlow" -> {
                     val density = c.str("density")
                     sb.append(

@@ -124,6 +124,38 @@ class VariantPlannerTest {
     }
 
     @Test
+    fun estimateShapedPlanCarriesAConfidenceBadge() {
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable", facts = listOf(walking)))
+        ).plan
+
+        val badge = plan.components.single { it.pattern == "ConfidenceBadge" }
+        assertEquals(0.86, badge.confidence)
+        assertEquals("context.mobility", badge.componentId)
+        assertEquals("추정: walking", badge.accessibility?.name)
+    }
+
+    @Test
+    fun surfaceConstraintIsAFactSoItCarriesNoBadge() {
+        // 워치가 작다는 것은 추정이 아니다 — 배지를 붙이면 추정과 사실이 뒤섞인다
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("watch"))
+        ).plan
+        assertTrue(plan.components.none { it.pattern == "ConfidenceBadge" })
+    }
+
+    @Test
+    fun lowConfidenceFactDoesNotShapeThePlanAndAddsNoBadge() {
+        val uncertain = ContextFactView("cf-93", "mobility", "walking", 0.55)
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable", facts = listOf(uncertain)))
+        ).plan
+
+        assertEquals(Density.STANDARD, plan.components.first().density, "임계 미만 추정은 형태를 바꾸지 않는다")
+        assertTrue(plan.components.none { it.pattern == "ConfidenceBadge" })
+    }
+
+    @Test
     fun foldableAllowsUpToThreeActions() {
         val outcome = planner.plan(defaultTable(), request("foldable"))
         val plan = assertIs<PlanOutcome.Planned>(outcome).plan

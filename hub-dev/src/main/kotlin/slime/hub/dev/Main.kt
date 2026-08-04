@@ -59,6 +59,8 @@ private val planner = VariantPlanner(PolicyEngine())
 private class Session {
     val continuity = ContinuityManager(Clock { System.currentTimeMillis() })
     var walking = false
+    /** 센서 판단이 불확실한 상황 — 신뢰도를 임계 아래로 낮춘다. */
+    var uncertain = false
     var highRisk = false
     var layoutLock = false
     var confirmed = false
@@ -119,7 +121,9 @@ private fun Session.planNow(): PlanOutcome = planner.plan(
         taskRisk = if (highRisk) "high" else "low",
         proposal = proposal(),
         target = DeviceView(WEB_DEVICE, "web"),
-        facts = if (walking) listOf(ContextFactView("cf-demo", "mobility", "walking", 0.86)) else emptyList(),
+        facts = if (walking) {
+            listOf(ContextFactView("cf-demo", "mobility", "walking", if (uncertain) 0.55 else 0.86))
+        } else emptyList(),
         userSettings = mapOf("layoutStabilityLock" to layoutLock),
         trigger = if (walking) "context:mobility" else "demo:init",
         snapshotRef = "snapshot://plan/$previousPlanId",
@@ -204,7 +208,8 @@ fun Application.slimeHub(webDist: String?) {
                 val data = envelope.data as? JsonObject
                 when (envelope.type) {
                     "slime.context.fact" -> {
-                        session.walking = data?.bool("walking") ?: session.walking
+                        data?.bool("walking")?.let { session.walking = it }
+                        data?.bool("uncertain")?.let { session.uncertain = it }
                         session.confirmed = false
                     }
                     "slime.user.setting" -> {

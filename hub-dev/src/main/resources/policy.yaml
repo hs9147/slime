@@ -10,6 +10,16 @@ rules:
     allow: [contentUpdate]
     explanation: "레이아웃 고정 설정이 켜져 있습니다"
 
+  # 판단이 불확실하면 고위험 작업의 변경을 아예 보류한다 (HIG §9).
+  # 아래 확인 규칙보다 먼저 선언해 같은 계층 안에서 우선한다.
+  - id: trust.low-confidence-high-risk
+    tier: taskIntegrity
+    when:
+      risk: high
+      fact.mobility.confidence: "<= 0.6"
+    deny: ["*"]
+    explanation: "상황 판단이 불확실해 변경을 보류했습니다"
+
   - id: integrity.high-risk-confirm
     tier: taskIntegrity
     when:

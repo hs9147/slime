@@ -80,6 +80,8 @@ data class PlanComponent(
     val implementation: String? = null,
     val actionId: String? = null,
     val risk: String? = null,
+    /** ConfidenceBadge가 표시하는 추정 신뢰도(0~1). 추정 기반 컴포넌트에만 있다. */
+    val confidence: Double? = null,
     val accessibility: Accessibility? = null,
 )
 

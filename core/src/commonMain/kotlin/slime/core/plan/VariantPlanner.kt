@@ -29,7 +29,7 @@ class VariantPlanner(private val engine: PolicyEngine) {
 
     fun plan(table: RuleTable, request: PlanRequest): PlanOutcome {
         val cap = densityCap(request)
-        val candidates = candidateDensities(request.proposal.preferredDensity, cap)
+        val candidates = candidateDensities(request.proposal.preferredDensity, cap.density)
 
         var confirmFallback: Pair<UiPlan, Density>? = null
         val denials = linkedMapOf<String, String?>()
@@ -65,14 +65,29 @@ class VariantPlanner(private val engine: PolicyEngine) {
         return PlanOutcome.Blocked(gateVersion, denials, denialExplanations)
     }
 
-    private fun densityCap(request: PlanRequest): Density {
-        val walking = request.facts.firstOrNull {
-            it.kind == "mobility" && it.value == "walking" && it.confidence >= 0.8
-        }
-        if (walking != null) return Density.SUMMARY
-        return when (request.target.surface) {
+    /**
+     * 밀도 상한과 그 근거.
+     *
+     * `basis`가 있으면 이 계획이 **추정에 근거해** 형태를 바꿨다는 뜻이며,
+     * 사용자에게 추정임을 알려야 한다 (ConfidenceBadge, HIG §9).
+     */
+    private data class Cap(val density: Density, val basis: ContextFactView?)
+
+    private fun densityCap(request: PlanRequest): Cap {
+        // 표면 제약은 사실이지 추정이 아니다 — 배지의 근거가 될 수 없다.
+        val surfaceCap = when (request.target.surface) {
             "watch", "glasses" -> Density.SUMMARY // 글랜서블 표면은 요약이 상한
             else -> Density.DETAIL
+        }
+        val walking = request.facts.firstOrNull {
+            it.kind == "mobility" && it.value == "walking" && it.confidence >= 0.8
+        } ?: return Cap(surfaceCap, null)
+
+        // 추정이 사실보다 더 조이지 못하면 결과를 바꾸지 않은 것이므로 배지도 붙이지 않는다.
+        return if (Density.SUMMARY.ordinal < surfaceCap.ordinal) {
+            Cap(Density.SUMMARY, walking)
+        } else {
+            Cap(surfaceCap, null)
         }
     }
 
@@ -105,7 +120,7 @@ class VariantPlanner(private val engine: PolicyEngine) {
     private fun buildPlan(
         request: PlanRequest,
         density: Density,
-        cap: Density,
+        cap: Cap,
         gateVersion: String,
         verdict: Verdict,
     ): UiPlan {
@@ -116,7 +131,8 @@ class VariantPlanner(private val engine: PolicyEngine) {
             stateVersion = request.stateVersion,
             contextFactIds = request.facts.map { it.factId },
             target = request.target.deviceRef,
-            components = renderComponents(request.proposal, request.target.surface, density),
+            components = renderComponents(request.proposal, request.target.surface, density) +
+                confidenceBadge(cap.basis),
             trigger = request.trigger,
             explanation = explanation(request, density, cap),
             revertToken = request.snapshotRef,
@@ -166,12 +182,28 @@ class VariantPlanner(private val engine: PolicyEngine) {
         return components
     }
 
-    private fun explanation(request: PlanRequest, density: Density, cap: Density): String {
-        val walkingCapped = cap == Density.SUMMARY &&
-            request.facts.any { it.kind == "mobility" && it.value == "walking" && it.confidence >= 0.8 } &&
-            request.target.surface !in setOf("watch", "glasses")
+    /**
+     * 추정이 형태를 바꿨을 때만 붙는다 — 사실(표면 제약)에는 붙이지 않는다.
+     * 추정을 사실처럼 보여주지 않기 위한 장치다 (약속 5).
+     */
+    private fun confidenceBadge(basis: ContextFactView?): List<PlanComponent> {
+        if (basis == null) return emptyList()
+        return listOf(
+            PlanComponent(
+                componentId = "context.${basis.kind}",
+                pattern = "ConfidenceBadge",
+                confidence = basis.confidence,
+                accessibility = Accessibility(
+                    name = "추정: ${basis.value}",
+                    description = "이 화면 구성은 센서 추정에 근거합니다",
+                ),
+            )
+        )
+    }
+
+    private fun explanation(request: PlanRequest, density: Density, cap: Cap): String {
         return when {
-            walkingCapped -> "걷는 중으로 보여 요약으로 표시합니다"
+            cap.basis != null -> "걷는 중으로 보여 요약으로 표시합니다"
             density != request.proposal.preferredDensity -> "화면 특성에 맞춰 표시 밀도를 조정했습니다"
             else -> "요청된 구성으로 표시합니다"
         }
