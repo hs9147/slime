@@ -35,6 +35,13 @@ data class ProposalComponent(
     val actionLabels: Map<String, String> = emptyMap(),
     /** 이 조각을 낸 에이전트. Agent Fusion이 채운다 — 감사에서 제안자를 가릴 수 있어야 한다. */
     val sourceAgent: String? = null,
+    /**
+     * 이 조각이 섬기는 작업 단계(Task Graph 노드).
+     *
+     * 자리가 모자랄 때 무엇을 남길지는 **지금 하려는 일**이 정한다.
+     * 선언하지 않으면 특정 단계에 매이지 않는 조각으로 본다.
+     */
+    val servesNode: String? = null,
 )
 
 enum class Density(val wire: String) {
@@ -75,6 +82,8 @@ data class PlanRequest(
     val taskId: String,
     val stateVersion: Long,
     val taskRisk: String,
+    /** 사용자가 지금 있는 작업 단계. 조각의 우선순위를 정한다. */
+    val activeNode: String? = null,
     val proposal: IntentProposal,
     val target: DeviceView,
     val facts: List<ContextFactView> = emptyList(),

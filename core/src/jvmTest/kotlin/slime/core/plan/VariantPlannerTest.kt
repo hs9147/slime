@@ -505,6 +505,96 @@ class VariantPlannerTest {
         assertTrue(plan.components.none { it.pattern == "DeviceHandoff" })
     }
 
+    private fun twoStepProposal() = proposal().copy(
+        components = listOf(
+            ProposalComponent(
+                "optionComparison", "artifact://a", label = "일정", summary = "요약 A",
+                servesNode = "itineraryReview",
+            ),
+            ProposalComponent(
+                "weatherNote", "artifact://b", label = "날씨", summary = "요약 B",
+                servesNode = "weatherCheck",
+            ),
+        )
+    )
+
+    @Test
+    fun theScarceSlotGoesToWhatTheUserIsDoingNow() {
+        // 같은 두 조각이라도 지금 단계가 무엇이냐에 따라 손목에 남는 것이 달라진다
+        val onItinerary = assertIs<PlanOutcome.Planned>(
+            planner.plan(
+                defaultTable(),
+                request("watch").copy(proposal = twoStepProposal(), activeNode = "itineraryReview"),
+            )
+        ).plan
+        assertEquals(
+            listOf("optionComparison"),
+            onItinerary.components.filter { it.pattern == "GlanceCapsule" }.map { it.componentId },
+        )
+
+        val onWeather = assertIs<PlanOutcome.Planned>(
+            planner.plan(
+                defaultTable(),
+                request("watch").copy(proposal = twoStepProposal(), activeNode = "weatherCheck"),
+            )
+        ).plan
+        assertEquals(
+            listOf("weatherNote"),
+            onWeather.components.filter { it.pattern == "GlanceCapsule" }.map { it.componentId },
+            "신뢰 등급이 높아도 지금 무관하면 자리를 내준다",
+        )
+    }
+
+    @Test
+    fun relevanceAlsoOrdersALargeSurface() {
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(
+                defaultTable(),
+                request("foldable").copy(proposal = twoStepProposal(), activeNode = "weatherCheck"),
+            )
+        ).plan
+        assertEquals(
+            listOf("weatherNote", "optionComparison"),
+            plan.components.filter { it.pattern == "Detail" }.map { it.componentId },
+            "자리가 넉넉해도 지금 하는 일이 위로 온다",
+        )
+    }
+
+    @Test
+    fun unattachedPiecesRankAboveOtherStepsButBelowTheCurrentOne() {
+        val mixed = proposal().copy(
+            components = listOf(
+                ProposalComponent("otherStep", "artifact://a", label = "다른 단계", summary = "A", servesNode = "confirm"),
+                ProposalComponent("general", "artifact://b", label = "공통", summary = "B"),
+                ProposalComponent("current", "artifact://c", label = "지금", summary = "C", servesNode = "compose"),
+            )
+        )
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(
+                defaultTable(),
+                request("foldable").copy(proposal = mixed, activeNode = "compose"),
+            )
+        ).plan
+        assertEquals(
+            listOf("current", "general", "otherStep"),
+            plan.components.filter { it.pattern == "Detail" }.map { it.componentId },
+        )
+    }
+
+    @Test
+    fun withoutAnActiveStepTheFusionOrderIsKept() {
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(
+                defaultTable(),
+                request("foldable").copy(proposal = twoStepProposal()), // activeNode 없음
+            )
+        ).plan
+        assertEquals(
+            listOf("optionComparison", "weatherNote"),
+            plan.components.filter { it.pattern == "Detail" }.map { it.componentId },
+        )
+    }
+
     @Test
     fun foldableAllowsUpToThreeActions() {
         val outcome = planner.plan(defaultTable(), request("foldable"))

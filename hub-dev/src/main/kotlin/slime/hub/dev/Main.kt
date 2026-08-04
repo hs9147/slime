@@ -72,6 +72,8 @@ private class Session {
     var oneHand = false
     var eyesBusy = false
     var loud = false
+    /** 사용자가 지금 있는 작업 단계. 자리가 모자랄 때 무엇을 남길지 정한다. */
+    var checkingWeather = false
     var highRisk = false
     var layoutLock = false
     var confirmed = false
@@ -123,6 +125,7 @@ private fun travelProposal() = IntentProposal(
             risk = "low",
             privacy = "personal",
             label = "여행 일정 후보 비교",
+            servesNode = "itineraryReview",
             summary = "3박 4일 · 8월 12–15일 · 예상 1,240,000원",
             details = listOf(
                 "항공: 대한항공 KE001 08:40 출발",
@@ -156,6 +159,7 @@ private fun weatherProposal() = IntentProposal(
             risk = "low",
             privacy = "public",
             label = "여행 기간 날씨",
+            servesNode = "weatherCheck",
             summary = "8월 12–15일 서울 흐림, 강릉 소나기 예보",
         )
     ),
@@ -182,6 +186,7 @@ private fun Session.planRequest(): PlanRequest = run {
         taskId = TASK_ID,
         stateVersion = 12,
         taskRisk = if (highRisk) "high" else "low",
+        activeNode = if (checkingWeather) "weatherCheck" else "itineraryReview",
         proposal = fusedProposal().proposal!!,
         target = DeviceView(WEB_DEVICE, "web"),
         facts = buildList {
@@ -337,6 +342,7 @@ fun Application.slimeHub(webDist: String?) {
                         data?.bool("oneHand")?.let { session.oneHand = it }
                         data?.bool("eyesBusy")?.let { session.eyesBusy = it; session.confirmed = false }
                         data?.bool("loud")?.let { session.loud = it }
+                        data?.bool("checkingWeather")?.let { session.checkingWeather = it }
                         session.confirmed = false
                     }
                     "slime.user.setting" -> {
