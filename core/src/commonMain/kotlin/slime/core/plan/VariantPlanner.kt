@@ -26,7 +26,11 @@ import slime.core.policy.Verdict
  * - 개인·제한 콘텐츠를 그대로 보이면 exposePersonal — 이것이 문제인 상황
  *   (공용 화면, 주변인 존재)의 판단은 정책이 한다. 막히면 가린 변형으로 재시도한다.
  */
-class VariantPlanner(private val engine: PolicyEngine) {
+class VariantPlanner(
+    private val engine: PolicyEngine,
+    /** 맥락→주의 예산 규칙. 축을 늘릴 때 플래너 코드는 바뀌지 않는다. */
+    private val attention: AttentionModel = AttentionModel.DEFAULT,
+) {
 
     fun plan(table: RuleTable, request: PlanRequest): PlanOutcome {
         val cap = densityCap(request)
@@ -79,7 +83,7 @@ class VariantPlanner(private val engine: PolicyEngine) {
      * `basis`가 있으면 이 계획이 **추정에 근거해** 형태를 바꿨다는 뜻이며,
      * 사용자에게 추정임을 알려야 한다 (ConfidenceBadge, HIG §9).
      */
-    private data class Cap(val density: Density, val basis: ContextFactView?)
+    private data class Cap(val density: Density, val basis: Contribution?)
 
     private fun densityCap(request: PlanRequest): Cap {
         // 표면 제약은 사실이지 추정이 아니다 — 배지의 근거가 될 수 없다.
@@ -87,16 +91,16 @@ class VariantPlanner(private val engine: PolicyEngine) {
             "watch", "glasses" -> Density.SUMMARY // 글랜서블 표면은 요약이 상한
             else -> Density.DETAIL
         }
-        val walking = request.facts.firstOrNull {
-            it.kind == "mobility" && it.value == "walking" && it.confidence >= 0.8
-        } ?: return Cap(surfaceCap, null)
+        val assessment = attention.assess(request.facts)
+        val attentionCap = attention.capFor(assessment.load)
+        val effective = if (attentionCap.ordinal < surfaceCap.ordinal) attentionCap else surfaceCap
 
-        // 추정이 사실보다 더 조이지 못하면 결과를 바꾸지 않은 것이므로 배지도 붙이지 않는다.
-        return if (Density.SUMMARY.ordinal < surfaceCap.ordinal) {
-            Cap(Density.SUMMARY, walking)
-        } else {
-            Cap(surfaceCap, null)
-        }
+        // 맥락이 없었다면 보여줬을 밀도. 이보다 더 조이지 못한 추정은 결과를 바꾸지 않았으므로
+        // 설명도 배지도 붙이지 않는다 — 바뀌지 않은 것을 바꿨다고 말하지 않기 위해서다.
+        val baseline = minOf(surfaceCap.ordinal, request.proposal.preferredDensity.ordinal)
+        val basis = if (attentionCap.ordinal < baseline) assessment.dominant else null
+
+        return Cap(effective, basis)
     }
 
     private fun candidateDensities(preferred: Density, cap: Density): List<Density> {
@@ -242,15 +246,16 @@ class VariantPlanner(private val engine: PolicyEngine) {
      * 추정이 형태를 바꿨을 때만 붙는다 — 사실(표면 제약)에는 붙이지 않는다.
      * 추정을 사실처럼 보여주지 않기 위한 장치다 (약속 5).
      */
-    private fun confidenceBadge(basis: ContextFactView?): List<PlanComponent> {
+    private fun confidenceBadge(basis: Contribution?): List<PlanComponent> {
         if (basis == null) return emptyList()
+        val fact = basis.fact
         return listOf(
             PlanComponent(
-                componentId = "context.${basis.kind}",
+                componentId = "context.${fact.kind}",
                 pattern = "ConfidenceBadge",
-                confidence = basis.confidence,
+                confidence = fact.confidence,
                 accessibility = Accessibility(
-                    name = "추정: ${basis.value}",
+                    name = "추정: ${fact.value}",
                     description = "이 화면 구성은 센서 추정에 근거합니다",
                 ),
             )
@@ -263,13 +268,26 @@ class VariantPlanner(private val engine: PolicyEngine) {
         cap: Cap,
         veiled: Boolean,
     ): String {
+        val basis = cap.basis
         return when {
             veiled && request.target.surface == "publicDisplay" ->
                 "공용 화면이라 개인 내용을 가렸습니다"
             veiled -> "주변에 다른 사람이 있어 개인 내용을 가렸습니다"
-            cap.basis != null -> "걷는 중으로 보여 요약으로 표시합니다"
+            // 어느 맥락이 상한을 정했는지 그 맥락의 표현으로 설명한다
+            basis != null -> {
+                val situation = basis.rule.situation
+                val densityWord = densityWord(density)
+                "$situation${KoreanParticle.ro(situation)} 보여 " +
+                    "$densityWord${KoreanParticle.ro(densityWord)} 표시합니다"
+            }
             density != request.proposal.preferredDensity -> "화면 특성에 맞춰 표시 밀도를 조정했습니다"
             else -> "요청된 구성으로 표시합니다"
         }
+    }
+
+    private fun densityWord(density: Density): String = when (density) {
+        Density.SUMMARY -> "요약"
+        Density.STANDARD -> "표준"
+        Density.DETAIL -> "상세"
     }
 }

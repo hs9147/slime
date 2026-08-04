@@ -63,6 +63,8 @@ private class Session {
     /** 센서 판단이 불확실한 상황 — 신뢰도를 임계 아래로 낮춘다. */
     var uncertain = false
     var bystander = false
+    /** 다른 주의 축 — 플래너 코드가 아니라 주의 예산 규칙 표가 처리한다. */
+    var oneHand = false
     var highRisk = false
     var layoutLock = false
     var confirmed = false
@@ -153,6 +155,14 @@ private fun Session.planNow(): PlanOutcome = planner.plan(
                     ContextFactView(
                         "cf-soc", "socialContext", "bystanderPresent", 0.9,
                         sources = listOf("glasses.camera"), sensitivity = "social",
+                    )
+                )
+            }
+            if (oneHand) {
+                add(
+                    ContextFactView(
+                        "cf-hand", "handAvailability", "oneHand", 0.9,
+                        sources = listOf("watch.imu"), sensitivity = "behavioral",
                     )
                 )
             }
@@ -248,6 +258,7 @@ fun Application.slimeHub(webDist: String?) {
                         data?.bool("walking")?.let { session.walking = it }
                         data?.bool("uncertain")?.let { session.uncertain = it }
                         data?.bool("bystander")?.let { session.bystander = it }
+                        data?.bool("oneHand")?.let { session.oneHand = it }
                         session.confirmed = false
                     }
                     "slime.user.setting" -> {

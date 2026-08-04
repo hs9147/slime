@@ -280,6 +280,64 @@ class VariantPlannerTest {
     }
 
     @Test
+    fun aDifferentContextAxisReachesTheSameOutcomeWithItsOwnWording() {
+        // 플래너에는 손 가용성에 대한 코드가 없다 — 규칙 표만으로 동작해야 한다
+        val noHands = ContextFactView(
+            "cf-hand", "handAvailability", "none", 0.9,
+            sources = listOf("glasses.vision"), sensitivity = "behavioral",
+        )
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable", facts = listOf(noHands)))
+        ).plan
+
+        assertEquals(Density.SUMMARY, plan.components.first().density)
+        assertEquals("손을 쓸 수 없는 상태로 보여 요약으로 표시합니다", plan.explanation)
+        assertEquals(0.9, plan.components.single { it.pattern == "ConfidenceBadge" }.confidence)
+    }
+
+    @Test
+    fun aContextThatChangedNothingIsNotAnnouncedAsAChange() {
+        // 한 손 사용은 상한을 표준으로 내리지만, 제안이 이미 표준을 요청했다.
+        // 결과가 같으므로 설명도 배지도 붙이지 않는다.
+        val oneHand = ContextFactView("cf-hand", "handAvailability", "oneHand", 0.9)
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable", facts = listOf(oneHand)))
+        ).plan
+
+        assertEquals(Density.STANDARD, plan.components.first().density)
+        assertEquals("요청된 구성으로 표시합니다", plan.explanation)
+        assertTrue(plan.components.none { it.pattern == "ConfidenceBadge" })
+    }
+
+    @Test
+    fun theSameContextIsAnnouncedWhenItActuallyConstrains() {
+        // 같은 맥락이라도 제안이 상세를 원했다면 상한이 결과를 바꾼 것이다
+        val oneHand = ContextFactView("cf-hand", "handAvailability", "oneHand", 0.9)
+        val detailed = proposal().copy(preferredDensity = Density.DETAIL)
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(
+                defaultTable(),
+                request("foldable", facts = listOf(oneHand)).copy(proposal = detailed),
+            )
+        ).plan
+
+        assertEquals(Density.STANDARD, plan.components.first().density)
+        assertEquals("한 손만 쓸 수 있는 상태로 보여 표준으로 표시합니다", plan.explanation)
+    }
+
+    @Test
+    fun accumulatedContextsTightenTheCapTogether() {
+        val oneHand = ContextFactView("cf-hand", "handAvailability", "oneHand", 0.9)
+        val busy = ContextFactView("cf-att", "attentionLoad", "high", 0.8)
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable", facts = listOf(oneHand, busy)))
+        ).plan
+
+        assertEquals(Density.SUMMARY, plan.components.first().density, "각각으로는 부족해도 겹치면 요약까지 내려간다")
+        assertEquals("다른 일에 집중 중으로 보여 요약으로 표시합니다", plan.explanation)
+    }
+
+    @Test
     fun foldableAllowsUpToThreeActions() {
         val outcome = planner.plan(defaultTable(), request("foldable"))
         val plan = assertIs<PlanOutcome.Planned>(outcome).plan
