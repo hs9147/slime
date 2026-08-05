@@ -30,6 +30,8 @@ class HtmlRendererTest {
         facts: List<ContextFactView> = emptyList(),
         denyExposure: Boolean = false,
         allowSpeech: Boolean = false,
+        sourceAgent: String? = null,
+        factual: Boolean = false,
     ): JsonObject {
         val exposureRule = if (denyExposure) {
             """,{"id":"privacy.bystander","tier":"privacy","when":{"fact.socialContext.value":"bystanderPresent"},"deny":["exposePersonal"],"explanation":"주변에 다른 사람이 있습니다"}"""
@@ -52,6 +54,7 @@ class HtmlRendererTest {
                         label = label, actionLabels = actionLabels,
                         summary = "3박 4일 · 8월 12–15일",
                         details = listOf("항공: KE001", "숙소: 명동 2박"),
+                        sourceAgent = sourceAgent, factual = factual,
                     )
                 ),
                 preferredDensity = Density.STANDARD,
@@ -266,6 +269,22 @@ class HtmlRendererTest {
     @Test
     fun noSensingMeansNoDisclosureBadge() {
         assertFalse("sensing-disclosure" in HtmlRenderer.render(plan(), interactive))
+    }
+
+    @Test
+    fun agentContentShowsWhoSaidItAndHowSure() {
+        val fromAgent = plan(sourceAgent = "mentor")
+        val html = HtmlRenderer.render(fromAgent, interactive)
+        assertTrue("agent-trust" in html)
+        assertTrue("mentor · 신뢰도 90%" in html)
+        assertTrue("mentor 에이전트의 추정, 신뢰도 90퍼센트" in html, "보조 기술에도 전달한다")
+    }
+
+    @Test
+    fun factualContentCarriesNoTrustLine() {
+        // 시스템 공지에 신뢰도를 붙이면 확정 사실을 추정처럼 보이게 만든다
+        val notice = plan(sourceAgent = "society", factual = true)
+        assertFalse("agent-trust" in HtmlRenderer.render(notice, interactive))
     }
 
     @Test

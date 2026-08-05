@@ -192,6 +192,43 @@ class AgentFusionTest {
     }
 
     @Test
+    fun societyReservationDrawsTheLineBetweenShowingAndConfirming() {
+        // society 요청 예약 3건. settlementView는 일부러 예약하지 않는다 —
+        // 정산 내역 산출·제시는 afo의 역할이고, 확인만 사람의 행위다 (I-4의 실제 경계).
+        val societyFusion = AgentFusion(
+            reservedRolePrefixes = setOf(
+                "platform.",
+                "society.admin.",
+                "society.transition.",
+                "society.settlementConfirm",
+            )
+        )
+        val result = societyFusion.fuse(
+            listOf(
+                proposal(
+                    "afo", "domain",
+                    listOf(
+                        "society.transition.propose",
+                        "society.settlementConfirm",
+                        "society.settlementView",
+                        "society.channelList",
+                    ),
+                )
+            )
+        )
+
+        assertEquals(
+            listOf("society.settlementView", "society.channelList"),
+            result.proposal!!.components.map { it.role },
+            "표시는 에이전트가, 확인은 사람이",
+        )
+        assertEquals(
+            setOf("society.transition.propose", "society.settlementConfirm"),
+            result.dropped.map { it.role }.toSet(),
+        )
+    }
+
+    @Test
     fun nothingInNothingOut() {
         val result = fusion.fuse(emptyList())
         assertNull(result.proposal)

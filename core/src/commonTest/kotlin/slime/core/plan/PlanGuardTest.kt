@@ -2,6 +2,8 @@ package slime.core.plan
 
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import slime.core.policy.PolicyEngine
 import slime.core.policy.PolicyJson
 import kotlin.test.Test
@@ -17,6 +19,24 @@ class PlanGuardTest {
 
     private val table = PolicyJson.parseTable(
         """{"gateVersion":"pol-guard","rules":[]}"""
+    )
+
+    private fun baseRequest(
+        facts: List<ContextFactView> = emptyList(),
+        components: List<ProposalComponent> = listOf(
+            ProposalComponent("summary", "artifact://x/1", actions = listOf("open"))
+        ),
+    ): PlanRequest = PlanRequest(
+        taskId = "t1", stateVersion = 3, taskRisk = "low",
+        proposal = IntentProposal(
+            proposalId = "p1", taskId = "t1", agentId = "a", trustTier = "domain",
+            components = components,
+            preferredDensity = Density.STANDARD,
+            confidence = 0.9, expiresAt = "2026-08-03T11:00:00+09:00",
+        ),
+        target = DeviceView("device:web.a", "web"),
+        facts = facts,
+        trigger = "demo", snapshotRef = "snapshot://t1/v3",
     )
 
     private fun validPlan(facts: List<ContextFactView> = emptyList()): JsonObject {
@@ -145,6 +165,65 @@ class PlanGuardTest {
     fun planUsingSensingAndDisclosingItPasses() {
         val plan = validPlan(facts = listOf(ContextFactView("cf-1", "mobility", "walking", 0.86)))
         assertIs<PlanGuard.Result.Accepted>(PlanGuard.validate(plan))
+    }
+
+    @Test
+    fun agentContentWithoutATrustMarkerIsRejected() {
+        // F3의 근거·신뢰 표기는 조용히 실패하는 종류다 — 빠져도 화면은 멀쩡해 보인다
+        val plan = VariantPlanner(PolicyEngine()).plan(
+            table,
+            baseRequest(
+                components = listOf(
+                    ProposalComponent(
+                        "agentResponse", "artifact://x/1",
+                        summary = "이 일정을 추천합니다", sourceAgent = "mentor",
+                    )
+                ),
+            ),
+        )
+        val json = PlanJson.toJson((plan as PlanOutcome.Planned).plan)
+        // 플래너는 제안 confidence를 물려주므로 통과해야 한다
+        assertIs<PlanGuard.Result.Accepted>(PlanGuard.validate(json))
+
+        // 신뢰도가 빠진 계획은 거부된다
+        val stripped = buildJsonObject {
+            json.forEach { (k, v) ->
+                if (k == "components") {
+                    put(k, kotlinx.serialization.json.buildJsonArray {
+                        (v as kotlinx.serialization.json.JsonArray).forEach { el ->
+                            add(buildJsonObject {
+                                (el as JsonObject).filterKeys { it != "confidence" }
+                                    .forEach { (ck, cv) -> put(ck, cv) }
+                            })
+                        }
+                    })
+                } else put(k, v)
+            }
+        }
+        val rejected = assertIs<PlanGuard.Result.Rejected>(PlanGuard.validate(stripped))
+        assertTrue(rejected.reasons.any { "신뢰 표기 없음" in it }, "${rejected.reasons}")
+    }
+
+    @Test
+    fun factualAgentContentNeedsNoTrustMarker() {
+        // 시스템 공지는 에이전트 추정이 아니라 확정 사실 — 신뢰도를 붙이면 의미를 흐린다
+        val plan = VariantPlanner(PolicyEngine()).plan(
+            table,
+            baseRequest(
+                components = listOf(
+                    ProposalComponent(
+                        "systemNotice", "artifact://x/2",
+                        summary = "파티 상태가 Contracting으로 바뀌었습니다",
+                        sourceAgent = "society", factual = true,
+                    )
+                ),
+            ),
+        )
+        val json = PlanJson.toJson((plan as PlanOutcome.Planned).plan)
+        assertIs<PlanGuard.Result.Accepted>(PlanGuard.validate(json))
+
+        val content = json["components"]!!.jsonArray.first().jsonObject
+        assertTrue(content["confidence"] == null, "확정 사실에는 신뢰도를 싣지 않는다")
     }
 
     @Test
