@@ -1,5 +1,6 @@
 package slime.core.plan
 
+import slime.core.continuity.DraftPolicy
 import slime.core.policy.PolicyCompiler
 import slime.core.policy.PolicyEngine
 import slime.core.policy.RuleTable
@@ -593,6 +594,60 @@ class VariantPlannerTest {
             listOf("optionComparison", "weatherNote"),
             plan.components.filter { it.pattern == "Detail" }.map { it.componentId },
         )
+    }
+
+    private fun composeProposal() = proposal().copy(
+        components = listOf(
+            ProposalComponent(
+                role = "messageCompose",
+                contentRef = "artifact://society/channel/42/draft",
+                actions = listOf("send"),
+                privacy = "personal",
+                summary = "쓰다 만 답장",
+                compose = DraftPolicy.PERSISTED,
+                factual = true,
+            )
+        ),
+    )
+
+    @Test
+    fun aComposeAreaCarriesItsDraftPolicy() {
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable").copy(proposal = composeProposal()))
+        ).plan
+        val compose = plan.components.single { it.componentId == "messageCompose" }
+        assertEquals("composeField", compose.implementation)
+        assertEquals(DraftPolicy.PERSISTED, compose.draft)
+        assertEquals(listOf("쓰다 만 답장"), compose.text, "저장된 초안을 그대로 돌려준다")
+    }
+
+    @Test
+    fun theWristIsNotAPlaceToWrite() {
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("watch").copy(proposal = composeProposal()))
+        ).plan
+        val compose = plan.components.single { it.componentId == "messageCompose" }
+        assertEquals("GlanceCapsule", compose.pattern)
+        assertEquals(null, compose.draft, "쓸 수 없는 자리에 초안 정책을 붙이지 않는다")
+    }
+
+    @Test
+    fun aVeiledAreaCannotBeWrittenIn() {
+        // 보내지 않은 내용은 기기에 없다 — 없는 것을 고칠 수는 없다
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(
+                defaultTable(),
+                request(
+                    "foldable",
+                    facts = listOf(
+                        ContextFactView("cf-soc", "socialContext", "bystanderPresent", 0.9)
+                    ),
+                ).copy(proposal = composeProposal()),
+            )
+        ).plan
+        val compose = plan.components.single { it.componentId == "messageCompose" }
+        assertEquals("PrivacyVeil", compose.pattern)
+        assertEquals(null, compose.implementation)
     }
 
     @Test

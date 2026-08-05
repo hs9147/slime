@@ -56,6 +56,13 @@
     font-size: 12px; text-decoration: underline; }
   .explain-undo-chip .undo[disabled] { color: #9aa3ad; cursor: not-allowed; }
 
+  .compose-area textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px;
+    padding: 8px 10px; border: 1px solid #c6cdd6; border-radius: 6px; resize: vertical; }
+  .compose-area textarea[disabled] { background: #f4f5f7; color: #767f8b; }
+  .draft-note { margin: 6px 0 0; font-size: 11px; color: #5b6472; }
+  .draft-loss-warning { background: #fdecec; border: 1px solid #e5b5b1; border-radius: 8px;
+    padding: 10px 12px; margin-bottom: 10px; font-size: 13px; color: #93332d; font-weight: 600; }
+
   .confirm-banner { display: flex; gap: 10px; align-items: center; background: #fdecec;
     border: 1px solid #e5b5b1; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; }
   .confirm-banner button { padding: 5px 12px; border-radius: 6px; border: 1px solid #93332d;
@@ -102,6 +109,8 @@
     <label><input type="checkbox" id="toggle-observe"> observe (다른 기기가 보유)</label>
     <label><input type="checkbox" id="toggle-risk"> 고위험 작업</label>
     <label><input type="checkbox" id="toggle-lock"> 레이아웃 고정 (접근성)</label>
+    <label><input type="checkbox" id="toggle-evalform"> 평가 양식 (초안 미저장)</label>
+    <label><input type="checkbox" id="toggle-sleep"> 탭 잠듦 (하트비트 중단)</label>
   </div>
   <div id="stage" class="panel">
     <h2>device:web.a — surface: web</h2>

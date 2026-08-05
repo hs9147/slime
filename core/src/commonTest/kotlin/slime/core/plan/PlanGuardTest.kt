@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import slime.core.continuity.DraftPolicy
 import slime.core.policy.PolicyEngine
 import slime.core.policy.PolicyJson
 import kotlin.test.Test
@@ -224,6 +225,43 @@ class PlanGuardTest {
 
         val content = json["components"]!!.jsonArray.first().jsonObject
         assertTrue(content["confidence"] == null, "확정 사실에는 신뢰도를 싣지 않는다")
+    }
+
+    @Test
+    fun aComposeAreaMustSayWhatHappensToUnsentInput() {
+        // 밝히지 않으면 렌더러가 짐작하게 되고, 짐작이 틀리면 사용자는 없는 안전을 믿는다
+        val planner = VariantPlanner(PolicyEngine())
+        val json = PlanJson.toJson(
+            (planner.plan(
+                table,
+                baseRequest(
+                    components = listOf(
+                        ProposalComponent(
+                            "messageCompose", "artifact://x/1",
+                            summary = "쓰던 글", compose = DraftPolicy.PERSISTED, factual = true,
+                        )
+                    ),
+                ),
+            ) as PlanOutcome.Planned).plan
+        )
+        assertIs<PlanGuard.Result.Accepted>(PlanGuard.validate(json, expectedDevice = "device:web.a"))
+
+        val stripped = buildJsonObject {
+            json.forEach { (k, v) ->
+                if (k == "components") {
+                    put(k, kotlinx.serialization.json.buildJsonArray {
+                        (v as kotlinx.serialization.json.JsonArray).forEach { el ->
+                            add(buildJsonObject {
+                                (el as JsonObject).filterKeys { it != "draft" }
+                                    .forEach { (ck, cv) -> put(ck, cv) }
+                            })
+                        }
+                    })
+                } else put(k, v)
+            }
+        }
+        val rejected = assertIs<PlanGuard.Result.Rejected>(PlanGuard.validate(stripped))
+        assertTrue(rejected.reasons.any { "draft 정책 없음" in it }, "${rejected.reasons}")
     }
 
     @Test

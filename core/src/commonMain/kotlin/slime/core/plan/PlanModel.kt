@@ -1,5 +1,6 @@
 package slime.core.plan
 
+import slime.core.continuity.DraftPolicy
 import slime.core.policy.Verdict
 
 /** contracts/ui-intent-proposal.schema.json의 도메인 표현 (Planner 입력). */
@@ -45,6 +46,13 @@ data class ProposalComponent(
      * 오히려 의미를 흐리므로, 이 선언이 있으면 표기를 요구하지 않는다.
      */
     val factual: Boolean = false,
+    /**
+     * 이 조각이 사용자가 직접 쓰는 작성 영역임을 선언하고, 미전송 입력의 처리를 정한다.
+     *
+     * 작성 영역은 SemanticAction이 아니다 — 행동 하나가 아니라 입력을 받는 자리이며,
+     * 전송·첨부는 별도의 SemanticAction으로 분리한다.
+     */
+    val compose: DraftPolicy? = null,
     /**
      * 이 조각이 섬기는 작업 단계(Task Graph 노드).
      *
@@ -128,6 +136,8 @@ data class PlanComponent(
     val pattern: String,
     val density: Density? = null,
     val implementation: String? = null,
+    /** 작성 영역의 미전송 입력 처리. implementation=composeField이면 반드시 있다. */
+    val draft: DraftPolicy? = null,
     val actionId: String? = null,
     val risk: String? = null,
     /** 이 조각을 낸 에이전트. 신뢰 표기 강제의 판단 근거가 된다. */

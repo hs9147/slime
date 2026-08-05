@@ -48,6 +48,7 @@ object PlanJson {
                     put("pattern", c.pattern)
                     c.density?.let { put("density", it.wire) }
                     c.implementation?.let { put("implementation", it) }
+                    c.draft?.let { put("draft", it.wire) }
                     c.actionId?.let { put("actionId", it) }
                     c.risk?.let { put("risk", it) }
                     c.sourceAgent?.let { put("sourceAgent", it) }

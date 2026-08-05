@@ -2,6 +2,8 @@ package slime.renderer.web
 
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import slime.core.continuity.DraftCheckpoint
+import slime.core.continuity.DraftPolicy
 import slime.core.plan.ContextFactView
 import slime.core.plan.Density
 import slime.core.plan.DeviceView
@@ -32,6 +34,7 @@ class HtmlRendererTest {
         allowSpeech: Boolean = false,
         sourceAgent: String? = null,
         factual: Boolean = false,
+        compose: DraftPolicy? = null,
     ): JsonObject {
         val exposureRule = if (denyExposure) {
             """,{"id":"privacy.bystander","tier":"privacy","when":{"fact.socialContext.value":"bystanderPresent"},"deny":["exposePersonal"],"explanation":"주변에 다른 사람이 있습니다"}"""
@@ -54,7 +57,7 @@ class HtmlRendererTest {
                         label = label, actionLabels = actionLabels,
                         summary = "3박 4일 · 8월 12–15일",
                         details = listOf("항공: KE001", "숙소: 명동 2박"),
-                        sourceAgent = sourceAgent, factual = factual,
+                        sourceAgent = sourceAgent, factual = factual, compose = compose,
                     )
                 ),
                 preferredDensity = Density.STANDARD,
@@ -290,6 +293,56 @@ class HtmlRendererTest {
     @Test
     fun planWithoutEstimateHasNoBadge() {
         assertFalse("confidence-badge" in HtmlRenderer.render(plan(), interactive))
+    }
+
+    @Test
+    fun aComposeAreaSaysWhatHappensToUnsentInput() {
+        val html = HtmlRenderer.render(plan(compose = DraftPolicy.PERSISTED), interactive)
+        assertTrue("compose-field" in html, "쓰는 자리는 읽는 자리와 다르게 그린다")
+        assertTrue("""data-draft="persisted"""" in html)
+        // 보존 상한이 문구에 없으면 이틀 뒤 돌아온 사용자에게 두 번째 조용한 유실이 된다.
+        // 숫자는 상수에서 유도하므로 보존 기간을 바꾸면 문구도 따라 바뀐다.
+        val hours = DraftCheckpoint.MAX_RETENTION_MS / 3_600_000
+        assertTrue("작성 중인 내용은 ${hours}시간까지 임시 저장됩니다" in html, html)
+        // 만료가 임박하지 않아도 상시 표시한다 — 그때 알리면 이미 쓴 사람에게는 늦다
+        assertFalse("draft-loss-warning" in html)
+    }
+
+    @Test
+    fun aSurfaceThatKeepsNothingSaysSoBeforeAnythingIsTyped() {
+        val html = HtmlRenderer.render(plan(compose = DraftPolicy.NOT_PERSISTED), interactive)
+        assertTrue("""data-draft="notPersisted"""" in html)
+        // "임시"가 빠지면 제출 자체가 저장되지 않는다로 읽힌다 — 잃는 것은 초안이지 제출물이 아니다
+        assertTrue("작성 중인 내용은 임시 저장되지 않습니다" in html)
+    }
+
+    @Test
+    fun theLossWarningAsksForActionNotForPatience() {
+        // 만료 후에는 할 수 있는 일이 없다 — 사후 복구 문구는 여기서 거짓말이 된다
+        val warned = RenderContext("device:web.a", "interactive", draftLossImminent = true)
+        val html = HtmlRenderer.render(plan(compose = DraftPolicy.NOT_PERSISTED), warned)
+        assertTrue("""role="alert"""" in html)
+        assertTrue("임시 저장되지 않습니다 — 지금 제출하거나 창을 활성 상태로 두세요" in html)
+    }
+
+    @Test
+    fun aComposeAreaSurvivesTheDensityDrop() {
+        // 요약으로 접히면 쓰던 사람이 마칠 방법을 잃는다
+        val walking = plan(
+            compose = DraftPolicy.PERSISTED,
+            facts = listOf(ContextFactView("cf-1", "mobility", "walking", 0.86)),
+        )
+        assertTrue("compose-field" in HtmlRenderer.render(walking, interactive))
+    }
+
+    @Test
+    fun observingCannotTypeEither() {
+        val observing = RenderContext("device:web.a", "observe")
+        val html = HtmlRenderer.render(plan(compose = DraftPolicy.PERSISTED), observing)
+        assertTrue(
+            Regex("""<textarea[^>]*\sdisabled""").containsMatchIn(html),
+            "다른 기기가 쥔 작업에 글을 쓰면 어디로도 가지 않는다: $html",
+        )
     }
 
     @Test
