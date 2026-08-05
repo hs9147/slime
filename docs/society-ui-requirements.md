@@ -27,7 +27,7 @@
 | 초안 쓰기 의미가 덮어쓰기여야 함 | **수용. v0.3이 부족했다**(§3) |
 | taskId `{user}` 조건의 C 조건표 편입 | 확인 |
 
-**구현 확인 위치:** `origin/claude/proposal-review-skwzec` (2026-08-05 기준 main 미병합). 아래 §2·§3은 이 브랜치가 main에 들어오는 것을 전제로 작성했다.
+**구현 확인:** main 병합 완료(`b319968`). society 측에서 `./gradlew :core:jvmTest`로 재확인했으며 관련 테스트가 모두 통과한다 — `DraftCheckpointTest` 9건, `ContinuityManagerTest` 11건, `PlanGuardTest` 11건, `AgentFusionTest` 15건. **차단 3건이 모두 해소되어 society Hub 착수의 slime 측 선행 조건은 남아 있지 않다.**
 
 ---
 
@@ -135,7 +135,7 @@ society.settlementConfirm
 
 | # | 작업 | 선행 |
 |---|---|---|
-| 1 | society Hub 구현 (`core` 라이브러리) | `subject` 구현이 main에 병합 |
+| 1 | society Hub 구현 (`core` 라이브러리) | **선행 해소** — slime 측 차단 없음 |
 | 2 | 초안 저장소 — upsert 전용, Outbox 제외(§3) | Hub 구현 |
 | 3 | 세션 만료 → 토큰 회수 + 초안 삭제 (동일 트랜잭션) | 발급자 확정 |
 | 4 | taskId 발급 규약 (불투명 subject) | 생태계 계정 규약 |
@@ -150,9 +150,10 @@ society.settlementConfirm
 
 | # | 항목 | 주체 |
 |---|---|---|
-| 1 | `proposal-review-skwzec` 브랜치의 main 병합 시점 | slime |
-| 2 | 모집 공고를 "미게시 공고" 도메인 객체로 두는 설계 | society — M3 |
-| 3 | 평가 표면 경고 문구·시점 | society **[확인 필요 — UI 문구]** |
+| 1 | 모집 공고를 "미게시 공고" 도메인 객체로 두는 설계 | society — M3 |
+| 2 | 평가 표면 경고 문구·시점 | society **[확인 필요 — UI 문구]** |
+
+**slime 측 미결은 없다.** 남은 항목은 전부 society 내부 판단이며, §6의 작업 1·3·4가 생태계 계정 설계에 의존하는 것이 유일한 외부 종속이다.
 
 ---
 
