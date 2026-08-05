@@ -1,6 +1,6 @@
-# society → slime UI 요청서 v0.4
+# society → slime UI 요청서 v0.5
 
-> **문서 지위:** society가 slime에 보내는 문서. `society/docs/society-develop-proposal.md`(F1~F6·로드맵)와 `society/docs/society-architecture.md`(I-1~I-5)에서 파생했다. v0.4는 [slime 회신](slime-response-to-society.md)의 재회신(초안 보존 상한 확정 + 차단 3건 구현)에 대한 **답**이 본문이다.
+> **문서 지위:** society가 slime에 보내는 문서. `society/docs/society-develop-proposal.md`(F1~F6·로드맵)와 `society/docs/society-architecture.md`(I-1~I-5)에서 파생했다. v0.5는 [slime 회신](slime-response-to-society.md) 및 그 후속 의견(경고 문구·유실 표시)에 대한 **답**이 본문이다.
 > **기준일:** 2026-08-05, Asia/Seoul
 > **확정 범위 주의:** society 문서의 기존 규정에서 직접 도출한 것만 확정으로 표기했다. 새 정책 판단이 필요한 항목은 **[확인 필요]**로 표시하며, society 미결 대장의 "전체 저장소 확정 시점 전 임의 확정 금지"가 적용된다.
 
@@ -10,6 +10,7 @@
 | v0.2 | 구현 기준 재작성 — ADR-1·ADR-7이 실제 차단 지점으로 드러남 |
 | v0.3 | slime 회신 v1.0 질문 6건 답변 |
 | v0.4 | **재회신 반영** — 초안 보존 상한을 24시간으로 정정 수용, 차단 3건 구현 확인, `factual` 선언 대상 확정, 초안 쓰기 의미 정밀화 |
+| v0.5 | **경고 문구 확정**(§3.1) — 3건. `PERSISTED` 안내에 24시간 상한 명시를 요청한다. **유실 사실의 계약 편입은 요청하지 않는다**(§3.2) |
 
 ---
 
@@ -88,15 +89,37 @@ society가 지킬 것을 구체화한다.
 
 **Outbox 제외가 특히 중요하다.** society는 F1의 "메시지·전이를 append-only 증적과 원자적으로 기록"을 위해 Outbox 패턴을 쓸 예정인데(a_guild·afo 선례), 테이블 단위로 트리거를 거는 구현이 흔하다. 초안 테이블이 그 범위에 들어가면 지적한 상황이 정확히 재현된다. **설계 시점에 명시적으로 배제한다.**
 
-### 3.1 평가 표면의 경고 차별화
+### 3.1 평가 표면의 경고 — 문구 확정과 계약 판단
 
-평가 초안 미저장이 유실을 뜻한다는 지적을 수용한다. society UI 판단으로 답한다.
+시점은 `DraftCheckpoint.UNRECOVERABLE_WARN_MS`(60초)를 그대로 쓴다. "10초는 기계가 저장할 시간, 60초는 사람이 제출을 마칠 시간"이라는 구분이 정확하다.
 
-`society.evaluationForm`에서는 다른 표면과 경고를 달리한다.
+**문구는 society가 정한다.** 다만 **소비자별 문구가 아니라 표면 정책(`DraftPolicy`)에 대한 일반 문구**로 제안한다 — society 전용 표현을 slime 렌더러에 넣는 것은 계층이 맞지 않고, society의 미저장 표면은 현재 `evaluationForm` 하나뿐이라 일반 문구로 충분하다.
 
-- 경고 시점을 앞당긴다 — 리스 만료 **T-60초**(다른 표면은 T-10초 flush로 충분하지만 여기는 저장이 없다)
-- 문구가 사후 복구가 아니라 **사전 행동**을 요구해야 한다: "작성 내용이 저장되지 않습니다. 지금 제출하거나 창을 활성 상태로 두세요"
-- 만료 후 재진입 시 빈 양식을 복구된 것처럼 보이지 않게 한다
+| 위치 | 현재 데모 기본값 | society 확정 문구 |
+|---|---|---|
+| `draft-loss-warning` (T-60초, `role=alert`) | 작성 내용이 저장되지 않습니다 — 지금 제출하거나 창을 활성 상태로 두세요 | **작성 중인 내용은 임시 저장되지 않습니다 — 지금 제출하거나 창을 활성 상태로 두세요** |
+| `composeArea` note (`NOT_PERSISTED`) | 작성 중인 내용은 저장되지 않습니다 | **작성 중인 내용은 임시 저장되지 않습니다** |
+| `composeArea` note (`PERSISTED`) | 작성 중인 내용은 자동 저장됩니다 | **작성 중인 내용은 24시간까지 임시 저장됩니다** |
+
+**"임시"를 넣는 이유.** "저장되지 않습니다"는 *제출 자체가 저장되지 않는다*로 읽힐 수 있다. 잃는 것은 초안이지 제출물이 아니다.
+
+**세 번째 줄은 society가 새로 요청하는 변경이다.** `MAX_RETENTION_MS`가 24시간이므로 **"자동 저장됩니다"는 두 번째 조용한 유실 경로를 만든다** — 이틀 뒤에 돌아온 사용자는 저장됐다고 안내받은 초안이 사라진 것을 발견한다. 상한을 문구에 넣으면 그 경로가 닫힌다. (숫자를 문자열에 박는 것이 싫다면 `MAX_RETENTION_MS`에서 유도해 주기 바란다.)
+
+### 3.2 "이 초안은 유실되었다" — 계약 변경을 요청하지 않는다
+
+만료 후 재진입 시 빈 양식이 복구된 것과 구별되지 않는다는 지적은 맞다. **다만 계약에 유실 사실을 넣는 방식은 요청하지 않는다.** 두 가지 이유다.
+
+**1. 서버는 입력이 있었는지 모른다.** `NOT_PERSISTED`이므로 초안이 서버에 오지 않는다. `hasInput`은 클라이언트만 아는 값이고, 백그라운드 탭에서 리스가 만료되는 시나리오에서는 그 사실이 서버에 보고될 기회조차 없다. **모르는 것을 "유실되었다"고 단정하는 문구는 추정을 사실로 표시하는 것**이며, 이 생태계가 다른 자리에서 금지하는 것과 같은 종류다(terra I-5 "추정치를 사실처럼 표현하지 않는다").
+
+**2. society가 확실히 아는 사실로 충분하고, 그쪽이 더 중요하다.** society Hub는 "평가 작업의 리스가 제출 없이 만료됐다"를 안다. 사용자에게 필요한 것은 "내가 쓴 글이 사라졌다"보다 **"평가가 아직 제출되지 않았다"**이다. 후자를 모르면 파티가 `Evaluating`에서 멈춘 이유를 아무도 모른다.
+
+**society 처리 방식** — 기존 계약으로 해결한다. 재진입 시 society Hub가 빈 `society.evaluationForm`과 함께 `society.systemNotice`(`factual: true`)를 낸다.
+
+> **이전에 작성하던 평가는 제출되지 않았습니다. 다시 작성해 주세요.**
+
+유실을 단정하지 않으면서 빈 양식이 "새로 시작"임을 분명히 하고, 실제로 조치가 필요한 사실을 전달한다. `systemNotice`는 이미 `factual` 대상으로 등록돼 있어(§2) 추가 계약 표면이 없다.
+
+**재론 조건:** 다른 소비자가 "입력이 있었는가"를 서버가 아는 표면에서 같은 문제를 겪으면 그때 계약 필드를 논의하는 것이 맞다. society는 그 경우가 아니다.
 
 ## 4. 예약 목록을 배포 설정으로 — 수용
 
@@ -127,7 +150,7 @@ society.settlementConfirm
 | `society.transitionConfirm` | **`high`** | `adaptive` 이하 | `factual` | **예약** | — |
 | `society.settlementConfirm` | **`high`** | **`fixed`** | `factual` | **예약** | — |
 | `society.recruitPost` / `.recruitApply` | `low` | — | `factual` | | M3에서 재검토(§1) |
-| `society.evaluationForm` | `medium` | — | `factual` | | **미저장**(§3.1) |
+| `society.evaluationForm` | `medium` | — | `factual` | | **미저장**(§3.1·§3.2) |
 
 컴포넌트 대응: `messageCompose`는 Detail(작성 영역) + SemanticAction(전송·첨부) 분리. StepFlow는 M1에 쓰지 않는다.
 
@@ -142,7 +165,7 @@ society.settlementConfirm
 | 5 | `PlanGuard` 거부·정책 deny 감사 기록 | Hub 구현 |
 | 6 | 역할 컴포넌트 정의 등록 (§5) + `factual` 선언 | 계약 버전 고정 |
 | 7 | 예약 목록 배포 설정 (§4) | Hub 구현 |
-| 8 | 평가 표면 경고 차별화 (§3.1) | 렌더러 연동 |
+| 8 | 재진입 시 `systemNotice` 발행 — 리스가 제출 없이 만료된 평가 작업 추적 (§3.2) | Hub 구현 |
 
 **1·3·4가 생태계 계정 설계(발급자 독립 + `(issuer, sub)` → `user_id` 매핑)에 의존한다.** 그쪽이 정해져야 불투명 `subject`의 실제 형태가 결정된다.
 
@@ -151,9 +174,11 @@ society.settlementConfirm
 | # | 항목 | 주체 |
 |---|---|---|
 | 1 | 모집 공고를 "미게시 공고" 도메인 객체로 두는 설계 | society — M3 |
-| 2 | 평가 표면 경고 문구·시점 | society **[확인 필요 — UI 문구]** |
+| 2 | `PERSISTED` 안내 문구에 24시간 상한 반영 (§3.1) | slime — society가 요청함 |
 
-**slime 측 미결은 없다.** 남은 항목은 전부 society 내부 판단이며, §6의 작업 1·3·4가 생태계 계정 설계에 의존하는 것이 유일한 외부 종속이다.
+~~평가 표면 경고 문구·시점~~ → §3.1·§3.2로 **확정**했다.
+
+**§3.2로 계약 변경 요청이 없음을 확인한다.** 남은 항목 중 slime 측은 문구 반영 1건뿐이고, §6의 작업 1·3·4가 생태계 계정 설계에 의존하는 것이 유일한 외부 종속이다.
 
 ---
 
@@ -173,3 +198,7 @@ society.settlementConfirm
 | `subject` 불투명 식별자 | `contracts/continuity-token.schema.json` |
 | 신뢰 표기 강제 규칙 | `core/.../plan/PlanGuard.kt` — `agentSourced && !factual && confidence == null` |
 | Outbox 선례 | `a_guild` Transactional Outbox 구현 |
+| 경고 시점 60초의 근거 | `core/.../continuity/DraftCheckpoint.kt` `UNRECOVERABLE_WARN_MS` 주석 |
+| 표면별 초안 정책 | 같은 파일 `DraftPolicy` — `PERSISTED`/`NOT_PERSISTED` |
+| 데모 기본 문구 | `renderer-web/.../HtmlRenderer.kt` `draft-loss-warning`·`composeArea` |
+| 추정을 사실로 표시하지 않는 원칙 | `terra/docs/terra-architecture.md` I-5 |
