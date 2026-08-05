@@ -2,6 +2,8 @@ package slime.core.continuity
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class DraftCheckpointTest {
 
@@ -65,6 +67,62 @@ class DraftCheckpointTest {
         assertEquals(
             DraftCheckpoint.Decision.Flush(DraftCheckpoint.Reason.IDLE),
             decide(now = t0 + 3_000, lastEditAt = t0, leaseUntil = null),
+        )
+    }
+
+    @Test
+    fun aSurfaceThatKeepsNothingSendsNothing() {
+        // 보관하지 않기로 한 표면에서 체크포인트를 보내면 그것이 곧 보관이다
+        assertEquals(
+            DraftCheckpoint.Decision.Hold,
+            DraftCheckpoint.decide(
+                now = t0 + 10_000, lastEditAt = t0, lastFlushAt = 0,
+                leaseUntil = t0 + 1_000, policy = DraftPolicy.NOT_PERSISTED,
+            ),
+        )
+    }
+
+    @Test
+    fun onlyTheSurfaceThatLosesInputWarnsAboutIt() {
+        // 보관되는 표면: flush가 조용히 처리한다 — 경고할 사실이 없다
+        assertFalse(
+            DraftCheckpoint.shouldWarnOfLoss(
+                now = t0, leaseUntil = t0 + 5_000, hasInput = true,
+                policy = DraftPolicy.PERSISTED,
+            )
+        )
+        assertTrue(
+            DraftCheckpoint.shouldWarnOfLoss(
+                now = t0, leaseUntil = t0 + 30_000, hasInput = true,
+                policy = DraftPolicy.NOT_PERSISTED,
+            )
+        )
+    }
+
+    @Test
+    fun theWarningComesEarlyEnoughToFinishTyping() {
+        // 저장할 시간(10초)이 아니라 제출을 마칠 시간(60초)이 기준이다
+        assertFalse(
+            DraftCheckpoint.shouldWarnOfLoss(
+                now = t0, leaseUntil = t0 + 61_000, hasInput = true,
+                policy = DraftPolicy.NOT_PERSISTED,
+            )
+        )
+        assertTrue(
+            DraftCheckpoint.shouldWarnOfLoss(
+                now = t0, leaseUntil = t0 + 60_000, hasInput = true,
+                policy = DraftPolicy.NOT_PERSISTED,
+            )
+        )
+    }
+
+    @Test
+    fun anEmptyFormHasNothingToLose() {
+        assertFalse(
+            DraftCheckpoint.shouldWarnOfLoss(
+                now = t0, leaseUntil = t0 + 1_000, hasInput = false,
+                policy = DraftPolicy.NOT_PERSISTED,
+            )
         )
     }
 

@@ -19,6 +19,7 @@ import slime.core.bus.Envelope
 import slime.core.channel.EnvelopeCodec
 import slime.core.continuity.Clock
 import slime.core.continuity.ContinuityManager
+import slime.core.continuity.DraftPolicy
 import slime.core.continuity.Grant
 import slime.core.continuity.HandoffResult
 import slime.core.continuity.PrepareResult
@@ -63,7 +64,9 @@ private val fusion = AgentFusion()
 
 /** 연결 하나의 데모 상태. 프로덕션에서는 Context Graph·User Settings가 대신한다. */
 private class Session {
-    val continuity = ContinuityManager(Clock { System.currentTimeMillis() })
+    // 데모 리스는 T-60초 경고를 눈으로 볼 수 있어야 하므로 길게 잡는다.
+    // 프로덕션 기본값은 30초이고, 렌더러가 10초마다 하트비트로 갱신한다.
+    val continuity = ContinuityManager(Clock { System.currentTimeMillis() }, leaseMillis = 180_000)
     var walking = false
     /** 센서 판단이 불확실한 상황 — 신뢰도를 임계 아래로 낮춘다. */
     var uncertain = false
@@ -77,6 +80,19 @@ private class Session {
     var highRisk = false
     var layoutLock = false
     var confirmed = false
+    /** 평가 양식 — 초안을 보관하지 않는 표면 (society 요청서 §3.1). */
+    var evaluationForm = false
+
+    /**
+     * 미전송 초안. **upsert만** 한다 — 이력도, 리비전도, tombstone도 남기지 않는다.
+     *
+     * 같은 초안의 체크포인트가 append 의미로 쌓이면 그것만으로 타자 리듬이 복원되므로,
+     * 저장 위치를 나누는 것으로는 부족하고 쓰기 의미 자체가 덮어쓰기여야 한다.
+     * 감사·이벤트 스트림에도 싣지 않는다: 보내지 않은 말은 남길 사실이 아니다.
+     */
+    val drafts = mutableMapOf<String, String>()
+
+    fun composeRole(): String = if (evaluationForm) "evaluationForm" else "messageCompose"
     /** 웹이 마지막으로 알려준 논리적 초점. 인계 시 토큰에 실어 보낸다. */
     var reportedFocus: String? = null
     /** 인계로 돌려받은 초점 — 다음 렌더 컨텍스트에 한 번 실어 보낸다. */
@@ -86,8 +102,21 @@ private class Session {
     var currentPlan: JsonObject? = null
     var outSeq = 0
 
+    /** 지금 이 기기가 쥔 토큰. 하트비트로 리스를 갱신하는 데 쓴다. */
+    var tokenId: String? = null
+    var leaseUntil: Long = 0
+
     init {
-        continuity.issue(TASK_ID, WEB_DEVICE, stateVersion = 12)
+        val token = continuity.issue(TASK_ID, WEB_DEVICE, stateVersion = 12)
+        tokenId = token.tokenId
+        leaseUntil = token.leaseUntilMillis
+    }
+
+    /** @return 갱신 성공 여부. 실패는 리스가 이미 만료됐다는 뜻이다. */
+    fun renewLease(): Boolean {
+        val renewed = tokenId?.let { continuity.heartbeat(it) } ?: return false
+        leaseUntil = renewed.leaseUntilMillis
+        return true
     }
 
     fun nextId(prefix: String) = "$prefix-${++outSeq}"
@@ -107,6 +136,8 @@ private class Session {
         // 웹이 다시 받았다면 그 자리로 초점을 되돌리게 한다
         if (target == WEB_DEVICE && result is HandoffResult.Transferred) {
             focusToRestore = result.token.handoff?.focusComponentId
+            tokenId = result.token.tokenId
+            leaseUntil = result.token.leaseUntilMillis
         }
     }
 }
@@ -169,9 +200,41 @@ private fun weatherProposal() = IntentProposal(
     expiresAt = "2026-12-31T00:00:00+09:00",
 )
 
+/**
+ * 사용자가 직접 쓰는 자리. society의 `messageCompose`·`evaluationForm` 대역이다.
+ *
+ * 보관 여부는 계획이 선언한다 — 평가 양식은 보관하지 않으므로 리스 만료가 곧 유실이고,
+ * 렌더러는 그 사실을 상시 표시하고 만료 전에 미리 알린다.
+ */
+private fun Session.composeProposal() = IntentProposal(
+    proposalId = "demo-compose",
+    taskId = TASK_ID,
+    agentId = "society.channel",
+    trustTier = "domain",
+    components = listOf(
+        ProposalComponent(
+            role = composeRole(),
+            contentRef = "artifact://society/channel/42/draft",
+            actions = listOf("send"),
+            privacy = "personal",
+            label = if (evaluationForm) "평가 작성" else "메시지 작성",
+            // 저장된 초안을 그대로 돌려준다 — 돌아온 사용자가 이어 쓰는 자리다
+            summary = drafts[composeRole()],
+            compose = if (evaluationForm) DraftPolicy.NOT_PERSISTED else DraftPolicy.PERSISTED,
+            // 입력 영역은 에이전트의 추정이 아니다 (society 요청서 §2)
+            factual = true,
+            actionLabels = mapOf("send" to "보내기"),
+        )
+    ),
+    preferredDensity = Density.STANDARD,
+    allowedModalities = setOf(Modality.VISUAL, Modality.SPEECH),
+    confidence = 1.0,
+    expiresAt = "2026-12-31T00:00:00+09:00",
+)
+
 /** Agent Fusion을 실제로 태운다 — 제안이 하나여도 같은 경로를 지난다. */
-private fun fusedProposal(): AgentFusion.Result =
-    fusion.fuse(listOf(travelProposal(), weatherProposal()))
+private fun Session.fusedProposal(): AgentFusion.Result =
+    fusion.fuse(listOf(travelProposal(), weatherProposal(), composeProposal()))
 
 /** 같은 작업을 웹과 워치 두 표면에 동시에 배치한다. */
 private fun Session.distributeNow(): Distribution = planner.distribute(
@@ -270,6 +333,8 @@ fun Application.slimeHub(webDist: String?) {
                         data = buildJsonObject {
                             put("grant", JsonPrimitive(session.webGrant().name.lowercase()))
                             put("confirmed", JsonPrimitive(session.confirmed))
+                            // 렌더러가 같은 DraftCheckpoint 함수로 저장·경고 시점을 판단한다
+                            put("leaseUntil", JsonPrimitive(session.leaseUntil))
                             session.focusToRestore?.let { put("restoreFocus", JsonPrimitive(it)) }
                         },
                     )
@@ -349,10 +414,32 @@ fun Application.slimeHub(webDist: String?) {
                         data?.bool("highRisk")?.let { session.highRisk = it; session.confirmed = false }
                         data?.bool("layoutLock")?.let { session.layoutLock = it }
                         data?.bool("observing")?.let { session.setObserving(it) }
+                        data?.bool("evaluationForm")?.let { session.evaluationForm = it }
                     }
                     "slime.render.focus" -> {
                         session.reportedFocus = data?.str("componentId")
                         continue // 초점 보고만으로 다시 계획하지 않는다
+                    }
+                    "slime.continuity.heartbeat" -> {
+                        session.renewLease()
+                        // 리스만 갱신한다. 계획을 다시 밀면 10초마다 화면이 새로 그려져
+                        // 쓰던 자리가 흔들린다 — 하트비트는 화면에 대한 사건이 아니다.
+                        pushRenderContext()
+                        continue
+                    }
+                    "slime.draft.checkpoint" -> {
+                        val componentId = data?.str("componentId")
+                        val text = data?.str("text")
+                        // upsert만 한다. 이력을 남기지 않고, 감사·이벤트 스트림에도 싣지 않는다.
+                        if (componentId != null && text != null) session.drafts[componentId] = text
+                        // 저장했다고 화면을 다시 그리면 타이핑 중에 입력란이 갈린다
+                        continue
+                    }
+                    "slime.user.action" -> {
+                        // 보낸 글은 더 이상 초안이 아니다 — 즉시 지운다 (요청서 §1.1)
+                        if (data?.str("actionId") == "act.send") {
+                            session.drafts.remove(session.composeRole())
+                        } else continue
                     }
                     "slime.user.override" -> when (data?.str("action")) {
                         "confirm" -> session.confirmed = true

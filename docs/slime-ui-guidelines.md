@@ -281,12 +281,14 @@
 | 상세는 접어서 전달 | `VariantPlanner` ProgressiveReveal 생성 | `VariantPlannerTest`, `HtmlRendererTest` |
 | 인계 토큰의 초점 운반 | `HandoffInfo.focusComponentId` | `ContinuityManagerTest`, `ChannelProtocolTest` |
 | 센싱 공개 강제 | `PlanGuard` (basedOn.contextFacts ↔ sensing) | `PlanGuardTest`, `VariantPlannerTest` |
+| 미전송 입력의 운명 공개 | `PlanGuard` (composeField ↔ draft), `HtmlRenderer.composeArea` | `PlanGuardTest`, `HtmlRendererTest` |
+| 초안 저장·유실 경고 시점 | `DraftCheckpoint.decide` / `shouldWarnOfLoss` | `DraftCheckpointTest`, `ChannelProtocolTest` |
 
 ## 13. 열린 항목
 
 | 항목 | 내용 | 연계 |
 |---|---|---|
-| 웹의 조작 권한 보유 | 웹이 interactive를 오래 쥐어도 되는가 (백그라운드 탭은 하트비트 유지 불가) | ADR-7 |
+| ~~웹의 조작 권한 보유~~ | **닫힘.** 허용한다 — 리스가 하트비트로만 유지되고, 끊기면 소유권이 회수되며, 그 전에 초안이 체크포인트된다 | ADR-7 |
 | 신뢰도 표시 방식 | ConfidenceBadge의 구체적 표현과 차단 임계값 | 파일럿 후 결정 |
 | 오버라이드율 목표 | 사용자가 자동 적응을 되돌리는 비율의 허용 상한 | ADR-5 |
 | 문구 현지화 | 설명 문구의 다국어 정책 | 미착수 |
