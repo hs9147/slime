@@ -2,6 +2,7 @@ package slime.core.plan
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -76,6 +77,16 @@ object PlanGuard {
                 // 신뢰도 없는 추정 배지는 "추정"이라는 말만 남기고 정보를 주지 않는다
                 if (pattern == "ConfidenceBadge" && component?.get("confidence") == null) {
                     reasons += "components[$i]: ConfidenceBadge에 confidence 없음"
+                }
+                // 에이전트가 낸 내용에는 신뢰 표기가 따라와야 한다.
+                // 이 요구는 조용히 실패하는 종류다 — 표기가 빠져도 화면은 멀쩡해 보인다.
+                // 확정 사실(factual)로 선언한 것은 면제한다: 시스템 공지에 신뢰도를 붙이면
+                // 오히려 사실을 추정처럼 보이게 만든다.
+                val agentSourced = component?.str("sourceAgent")?.isNotEmpty() == true
+                val factual = (component?.get("factual") as? JsonPrimitive)?.content == "true"
+                if (agentSourced && !factual && component?.get("confidence") == null) {
+                    reasons += "components[$i]: 에이전트가 낸 내용에 신뢰 표기 없음 " +
+                        "(확정 사실이면 factual로 선언할 것)"
                 }
                 val textCount = runCatching { (component?.get("text") as? JsonArray)?.size }
                     .getOrNull() ?: 0

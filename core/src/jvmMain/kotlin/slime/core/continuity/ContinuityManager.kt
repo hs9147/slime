@@ -12,6 +12,13 @@ enum class Grant { INTERACTIVE, OBSERVE, NONE }
 data class ContinuityToken(
     val tokenId: String,
     val taskId: String,
+    /**
+     * 이 작업의 주체. 다중 사용자 Hub에서 A의 기기가 B의 작업을 요구하는 것을 막는다.
+     *
+     * 유일성은 여전히 taskId 단위다 — taskId를 사용자 범위로 발급하기 때문이다.
+     * 이 필드는 유일성이 아니라 **격리**를 위한 것이며, 재식별 가능한 값을 넣지 않는다.
+     */
+    val subject: String? = null,
     val holder: String,
     val grant: Grant,
     val stateVersion: Long,
@@ -74,19 +81,27 @@ class ContinuityManager(
     private data class TaskState(
         var interactive: ContinuityToken?,
         val observers: MutableSet<String> = mutableSetOf(),
+        /** 이 작업의 주체. 한 번 정해지면 바뀌지 않는다. */
+        var subject: String? = null,
     )
 
     private val tasks = mutableMapOf<String, TaskState>()
     private var seq = 0
 
     @Synchronized
-    fun issue(taskId: String, device: String, stateVersion: Long): ContinuityToken {
+    fun issue(
+        taskId: String,
+        device: String,
+        stateVersion: Long,
+        subject: String? = null,
+    ): ContinuityToken {
         sweep(taskId)
         val state = tasks.getOrPut(taskId) { TaskState(null) }
         check(state.interactive == null) {
             "task $taskId already has an interactive holder: ${state.interactive!!.holder}"
         }
-        val token = newToken(taskId, device, stateVersion, handoff = null)
+        state.subject = subject
+        val token = newToken(taskId, device, stateVersion, subject, handoff = null)
         state.interactive = token
         state.observers.remove(device)
         return token
@@ -135,12 +150,21 @@ class ContinuityManager(
         taskId: String,
         to: String,
         reason: String,
+        /** 인계를 요구하는 주체. 작업의 주체와 다르면 거부한다. */
+        subject: String? = null,
         prepare: (currentHolder: String) -> PrepareResult,
     ): HandoffResult {
         sweep(taskId)
         val state = tasks[taskId]
         val current = state?.interactive
             ?: return HandoffResult.Failed("no interactive holder (task suspended?)", currentHolder = "none")
+        if (state.subject != null && subject != state.subject) {
+            // 남의 작업을 가져가려는 요구는 소유권 문제이지 인계 실패가 아니다
+            return HandoffResult.Failed(
+                "다른 주체의 작업이다 — 요구 주체와 작업 주체가 다르다",
+                current.holder,
+            )
+        }
         if (current.holder == to) return HandoffResult.AlreadyHolder(current)
 
         return when (val prepared = prepare(current.holder)) {
@@ -150,7 +174,7 @@ class ContinuityManager(
 
             is PrepareResult.Committed -> {
                 val token = newToken(
-                    taskId, to, prepared.stateVersion,
+                    taskId, to, prepared.stateVersion, state.subject,
                     handoff = HandoffInfo(
                         from = current.holder,
                         reason = reason,
@@ -184,12 +208,14 @@ class ContinuityManager(
         taskId: String,
         holder: String,
         stateVersion: Long,
+        subject: String?,
         handoff: HandoffInfo?,
     ): ContinuityToken {
         val now = clock.millis()
         return ContinuityToken(
             tokenId = "ct-%06d".format(++seq),
             taskId = taskId,
+            subject = subject,
             holder = holder,
             grant = Grant.INTERACTIVE,
             stateVersion = stateVersion,
@@ -206,6 +232,7 @@ object TokenJson {
         append("{\"specVersion\":\"slime.continuity/1.0\"")
         append(",\"tokenId\":\"").append(token.tokenId).append('"')
         append(",\"taskId\":\"").append(token.taskId).append('"')
+        token.subject?.let { append(",\"subject\":\"").append(it).append('"') }
         append(",\"holder\":\"").append(token.holder).append('"')
         append(",\"grant\":\"").append(token.grant.name.lowercase()).append('"')
         append(",\"stateVersion\":").append(token.stateVersion)

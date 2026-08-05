@@ -36,6 +36,16 @@ data class ProposalComponent(
     /** 이 조각을 낸 에이전트. Agent Fusion이 채운다 — 감사에서 제안자를 가릴 수 있어야 한다. */
     val sourceAgent: String? = null,
     /**
+     * 이 조각의 신뢰도. 에이전트 응답처럼 추정이 섞인 내용에 붙인다.
+     * 생략하면 제안 전체의 confidence를 쓴다.
+     */
+    val confidence: Double? = null,
+    /**
+     * 확정 사실임을 선언한다. 시스템 공지처럼 추정이 아닌 내용은 신뢰 표기가
+     * 오히려 의미를 흐리므로, 이 선언이 있으면 표기를 요구하지 않는다.
+     */
+    val factual: Boolean = false,
+    /**
      * 이 조각이 섬기는 작업 단계(Task Graph 노드).
      *
      * 자리가 모자랄 때 무엇을 남길지는 **지금 하려는 일**이 정한다.
@@ -120,6 +130,10 @@ data class PlanComponent(
     val implementation: String? = null,
     val actionId: String? = null,
     val risk: String? = null,
+    /** 이 조각을 낸 에이전트. 신뢰 표기 강제의 판단 근거가 된다. */
+    val sourceAgent: String? = null,
+    /** 확정 사실 선언 — 추정이 아니므로 신뢰 표기를 요구하지 않는다. */
+    val factual: Boolean = false,
     /**
      * 이 컴포넌트가 표시할 실제 텍스트.
      *

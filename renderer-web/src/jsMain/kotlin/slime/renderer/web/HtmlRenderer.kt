@@ -145,6 +145,7 @@ object HtmlRenderer {
                             """data-density="${esc(density)}">""" +
                             """<h3>${esc(name)}</h3>""" +
                             (describedBy?.let { """<p class="a11y-description">${esc(it)}</p>""" } ?: "") +
+                            agentTrustLine(c) +
                             text.joinToString("") { """<p class="content-line">${esc(it)}</p>""" } +
                             """<p class="density-note">${esc(densityNote(density))}</p></section>"""
                     )
@@ -200,6 +201,19 @@ object HtmlRenderer {
 
         sb.append("</div>")
         return sb.toString()
+    }
+
+    /**
+     * 에이전트가 낸 내용에는 누가 냈는지와 신뢰도를 함께 보인다.
+     * 계약이 이 값을 요구하므로(PlanGuard), 화면에서 빠지면 요구가 무의미해진다.
+     */
+    private fun agentTrustLine(component: JsonObject): String {
+        val agent = component.str("sourceAgent").takeIf { it.isNotEmpty() } ?: return ""
+        val percent = component["confidence"]?.jsonPrimitive?.content
+            ?.toDoubleOrNull()?.let { (it * 100).toInt() } ?: return ""
+        return """<p class="agent-trust" role="note" """ +
+            """aria-label="${esc(agent)} 에이전트의 추정, 신뢰도 ${percent}퍼센트">""" +
+            """${esc(agent)} · 신뢰도 ${percent}%</p>"""
     }
 
     private fun label(componentId: String): String = componentId.substringAfterLast('.')

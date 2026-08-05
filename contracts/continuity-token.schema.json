@@ -14,6 +14,11 @@
       "pattern": "^ct-[A-Za-z0-9._-]+$"
     },
     "taskId": { "type": "string", "minLength": 1 },
+    "subject": {
+      "type": "string",
+      "pattern": "^user:[A-Za-z0-9._~-]+$",
+      "description": "작업 주체의 불투명 식별자. 다중 사용자 Hub의 격리용이며 유일성 기준이 아니다(유일성은 taskId 단위). 이메일·전화번호 등 재식별 가능한 값을 넣지 않는다."
+    },
     "holder": { "$ref": "common.schema.json#/$defs/deviceRef" },
     "grant": {
       "type": "string",

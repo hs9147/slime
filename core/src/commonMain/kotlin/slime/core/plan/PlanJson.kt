@@ -50,6 +50,8 @@ object PlanJson {
                     c.implementation?.let { put("implementation", it) }
                     c.actionId?.let { put("actionId", it) }
                     c.risk?.let { put("risk", it) }
+                    c.sourceAgent?.let { put("sourceAgent", it) }
+                    if (c.factual) put("factual", true)
                     if (c.text.isNotEmpty()) {
                         put("text", buildJsonArray {
                             c.text.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }

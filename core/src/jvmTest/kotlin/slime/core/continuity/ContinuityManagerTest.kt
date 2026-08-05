@@ -69,6 +69,37 @@ class ContinuityManagerTest {
     }
 
     @Test
+    fun anotherSubjectCannotTakeOverTheTask() {
+        // 다중 사용자 Hub에서 A의 기기가 B의 작업을 요구하면 막아야 한다
+        val cm = ContinuityManager(TestClock())
+        cm.issue("t1", watch, 12, subject = "user:alice")
+
+        val stolen = cm.handoff("t1", foldable, "steal", subject = "user:bob") {
+            error("주체가 다르면 준비 단계까지 가면 안 된다")
+        }
+        val failed = assertIs<HandoffResult.Failed>(stolen)
+        assertTrue("다른 주체" in failed.reason, failed.reason)
+        assertEquals(Grant.INTERACTIVE, cm.grantOf("t1", watch), "원 보유자가 그대로 쥔다")
+
+        val own = cm.handoff("t1", foldable, "ownDevice", subject = "user:alice") {
+            PrepareResult.Committed(13, "snapshot://task/t1/v13")
+        }
+        val token = assertIs<HandoffResult.Transferred>(own).token
+        assertEquals("user:alice", token.subject, "토큰이 주체를 운반한다")
+    }
+
+    @Test
+    fun singleTenantDeploymentsAreUnaffected() {
+        // 주체를 쓰지 않는 배치에서는 기존 동작 그대로
+        val cm = ContinuityManager(TestClock())
+        cm.issue("t1", watch, 12)
+        val result = cm.handoff("t1", foldable, "noSubject") {
+            PrepareResult.Committed(13, "snapshot://task/t1/v13")
+        }
+        assertIs<HandoffResult.Transferred>(result)
+    }
+
+    @Test
     fun failedPrepareLeavesTokenWithOriginalHolder() {
         val cm = ContinuityManager(TestClock())
         cm.issue("t1", watch, 12)

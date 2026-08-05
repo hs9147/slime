@@ -102,6 +102,14 @@
           "description": "SemanticAction인 경우 동작 ID. 위험 등급과 함께 불변."
         },
         "risk": { "$ref": "common.schema.json#/$defs/riskLevel" },
+        "sourceAgent": {
+          "type": "string",
+          "description": "이 조각을 낸 에이전트. 있으면 confidence 또는 factual 중 하나가 반드시 있어야 한다 — 에이전트 추정을 신뢰 표기 없이 보여주지 않는다."
+        },
+        "factual": {
+          "type": "boolean",
+          "description": "확정 사실 선언. 시스템 공지처럼 추정이 아닌 내용에 쓰며, 신뢰 표기 요구를 면제한다."
+        },
         "text": {
           "type": "array",
           "description": "표시할 실제 텍스트. PrivacyVeil 컴포넌트에는 실어 보내지 않는다.",

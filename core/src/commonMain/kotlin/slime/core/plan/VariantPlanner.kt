@@ -245,6 +245,10 @@ class VariantPlanner(
                 componentId = c.role,
                 pattern = contentPattern,
                 density = density,
+                sourceAgent = c.sourceAgent,
+                factual = c.factual,
+                // 에이전트가 낸 추정에는 신뢰도를 함께 싣는다 (society F3)
+                confidence = if (c.factual) null else c.confidence ?: proposal.confidence,
                 text = when {
                     hide -> emptyList()
                     inlineDetails -> listOfNotNull(c.summary) + c.details
