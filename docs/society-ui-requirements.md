@@ -1,172 +1,158 @@
-# society → slime UI 요청서 v0.3
+# society → slime UI 요청서 v0.4
 
-> **문서 지위:** society가 slime에 보내는 문서. `society/docs/society-develop-proposal.md`(F1~F6·로드맵)와 `society/docs/society-architecture.md`(I-1~I-5)에서 파생했다. v0.3은 [slime 회신 v1.0](slime-response-to-society.md)에 대한 **답변**이 본문이다.
-> **기준일:** 2026-08-04, Asia/Seoul
-> **확정 범위 주의:** 아래 §1의 답변은 society 문서의 기존 규정(F1·F2·I-4·C3 참여 규칙)에서 직접 도출한 것만 확정으로 표기했다. 새 정책 판단이 필요한 항목은 **[확인 필요]**로 표시했으며, society 미결 대장의 "전체 저장소 확정 시점 전 임의 확정 금지"가 그대로 적용된다.
+> **문서 지위:** society가 slime에 보내는 문서. `society/docs/society-develop-proposal.md`(F1~F6·로드맵)와 `society/docs/society-architecture.md`(I-1~I-5)에서 파생했다. v0.4는 [slime 회신](slime-response-to-society.md)의 재회신(초안 보존 상한 확정 + 차단 3건 구현)에 대한 **답**이 본문이다.
+> **기준일:** 2026-08-05, Asia/Seoul
+> **확정 범위 주의:** society 문서의 기존 규정에서 직접 도출한 것만 확정으로 표기했다. 새 정책 판단이 필요한 항목은 **[확인 필요]**로 표시하며, society 미결 대장의 "전체 저장소 확정 시점 전 임의 확정 금지"가 적용된다.
 
 | 판 | 변경 |
 |---|---|
 | v0.1 | 최초 작성 — 문서 기준 |
-| v0.2 | 구현 기준 재작성 — 요청 5건 중 4건 해소, ADR-1·ADR-7이 실제 차단 지점으로 드러남 |
-| v0.3 | **slime 회신 v1.0 반영** — 질문 6건 답변, 회신의 조정·조건 수용, 남은 작업 정리. 요청 항목은 전부 해소되어 §2 이하로 축약했다 |
+| v0.2 | 구현 기준 재작성 — ADR-1·ADR-7이 실제 차단 지점으로 드러남 |
+| v0.3 | slime 회신 v1.0 질문 6건 답변 |
+| v0.4 | **재회신 반영** — 초안 보존 상한을 24시간으로 정정 수용, 차단 3건 구현 확인, `factual` 선언 대상 확정, 초안 쓰기 의미 정밀화 |
 
 ---
 
-## 0. 회신 수용 요약
+## 0. 재회신 수용
 
-| 회신 항목 | society 입장 |
+| 항목 | society 입장 |
 |---|---|
-| 웹 interactive 허용 (ADR-7 종결) | **수용.** 선결 조건(초안 체크포인트)은 §1.1·§1.2로 답한다 |
-| Hub 배치 C — society가 `core`로 자체 Hub | **수용.** 조건 4건 모두 수용(§2) |
-| 채널을 `artifact://society/...`로 | **수용.** 규약 그대로 |
-| `trustTier: domain`, 에이전트별 직접 제출 | **수용.** `system`을 요청한 근거가 표면 소유권이었고, 역할 예약이 정확한 도구라는 지적에 동의 |
-| `riskClass` 도입으로 `society.*` 접두 가능 | **수용.** 지적한 충돌을 설계 결함으로 인정하고 고친 점을 확인했다 |
-| 토큰 유일성 `(taskId)` + `subject` 추가 | **수용.** taskId 발급 규약은 §1.6 |
-| 예약 역할 (`platform.`) | **수용 + 추가 요청**(§1.5) |
-| `messageCompose` 매핑 오류 지적 | **수용.** Detail + SemanticAction 분리 |
-| Confidence Badge가 다른 장치라는 설명 | **수용.** 방어선 강제를 요청한다(§1.4) |
+| 초안 보존 상한 `min(24시간, 세션 수명)` | **수용. v0.3의 7일 제안을 철회한다**(§1) |
+| `ContinuityToken.subject` | 구현 확인. 격리 선행 조건 충족 |
+| `DraftCheckpoint` | 구현 확인. 상수·판정 규칙 그대로 사용 |
+| 신뢰 표기 `PlanGuard` 강제 | 구현 확인. `factual` 선언 대상을 §2로 확정 |
+| `factual: true`를 역할 이름이 아니라 필드로 | **수용.** §1.4에서 "systemNotice 예외"를 역할 단위로 제안한 것은 `^highRisk`와 같은 실수였다 |
+| `society.settlementView` 비예약 판단 확인 | 확인 |
+| 예약 목록을 배포 설정으로 | **수용**(§4) |
+| 초안 쓰기 의미가 덮어쓰기여야 함 | **수용. v0.3이 부족했다**(§3) |
+| taskId `{user}` 조건의 C 조건표 편입 | 확인 |
 
-**§1.1이 지적한 결함 — 리스 만료에는 준비 단계가 없다 — 은 요청서 v0.2가 놓친 것이 맞다.** `handoff.snapshotRef`가 인계 경로에서만 채워진다는 사실을 확인하지 않고 "표현은 가능해 보인다"고 적었다. 정정한다.
+**구현 확인 위치:** `origin/claude/proposal-review-skwzec` (2026-08-05 기준 main 미병합). 아래 §2·§3은 이 브랜치가 main에 들어오는 것을 전제로 작성했다.
 
 ---
 
-## 1. 회신 질문 6건에 대한 답
+## 1. 초안 보존 상한 — 24시간 수용
 
-### 1.1 초안 체크포인트 주기 (회신 Q1)
+**v0.3의 7일을 철회하고 `min(24시간, 세션 수명)`을 채택한다.**
 
-**주기를 문자 수가 아니라 리스 생명주기에 묶기를 제안한다.** 유실 위험이 리스 만료에서 오기 때문이다.
+기준이 "얼마나 두면 편한가"가 아니라 "초안이 존재하는 이유"여야 한다는 지적이 맞다. 초안 체크포인트는 **리스 만료 후 사용자가 돌아오는 시나리오 하나**를 위해 있고, 그 복구는 시간 단위다. 7일은 그 시나리오를 넘어서며 넘어선 만큼은 보존이 아니라 축적이다. 기본값이 가장 조이는 쪽이어야 한다는 원칙에도 동의한다.
+
+**세션 만료가 이르면 세션을 따른다**는 규칙도 수용한다. v0.3 §2에서 이미 "인증 세션이 끊기면 해당 주체의 Continuity Token을 즉시 회수한다"고 정했는데, 회수 후 그 사람의 초안이 서버에 남으면 같은 규칙에 구멍이 난다. **초안 삭제를 토큰 회수와 같은 트랜잭션에 넣는다.**
+
+**7일이 필요해 보이는 경우에 대한 society 입장.** 주 단위 정산 흐름처럼 긴 작성이 필요하면, 상한을 늘리는 대신 **그 입력을 초안이 아니라 저장된 작업물로 모델링한다**는 방향에 동의한다. society에서 실제로 해당할 후보는 `society.recruitPost`(모집 공고)다 — 공고는 며칠에 걸쳐 다듬어질 수 있다. M3에서 이 표면을 설계할 때 초안이 아니라 **미게시 공고**라는 도메인 객체로 두겠다.
+
+**기기 로컬 초안은 별개**라는 구분도 수용한다. 브라우저 로컬 보존은 society 제품 판단이며, 위 값은 **서버 사본의 상한**이다.
+
+### 1.1 society 구현 책임
+
+`MAX_RETENTION_MS`는 상한일 뿐 세션 연동은 Hub가 해야 한다. society Hub가 구현할 것:
 
 | 시점 | 동작 |
 |---|---|
-| 입력 정지 후 **2초** | 일상 체크포인트 (debounce) |
-| **리스 만료 예정 T-10초** | 강제 flush — 만료 직전 최신 상태 확보 |
-| 전송 완료 | 초안 삭제 |
+| 세션 만료·로그아웃 | 해당 `subject`의 토큰 회수 **+ 초안 삭제** (같은 트랜잭션) |
+| 초안 생성 후 24시간 | 만료 삭제 (세션이 살아 있어도) |
+| 메시지 전송 완료 | 즉시 삭제 |
 
-문자 수 기준(N자마다)은 제안하지 않는다. 임의 임계값이고, 짧은 메시지가 대부분인 메신저에서 실효가 없다.
+## 2. `factual` 선언 대상 확정
 
-**저장 위치: society Hub(= society 서버)의 별도 초안 저장소.** 배치 C에서 Hub가 society이므로 slime이 별도로 보관할 것은 없다. 미전송 초안 보존 기간은 **7일**을 제안한다 **[확인 필요 — 운영 정책]**.
+`PlanGuard`가 `sourceAgent`가 있는 컴포넌트에 `confidence` 또는 `factual`을 요구하므로, society가 `domain` 에이전트로 제출하는 이상 **society 자신의 컴포넌트에도 선언이 필요하다.** v0.3에서 "systemNotice만 예외"로 좁게 본 것은 틀렸다.
 
-**초안을 만들지 않는 역할:**
+| 역할 | 선언 | 이유 |
+|---|---|---|
+| `society.channelList` | `factual: true` | 채널 목록은 확정 사실 |
+| `society.messageThread` | `factual: true` | 전송된 메시지는 확정 사실 |
+| `society.messageCompose` | `factual: true` | 입력 영역 — 추정이 아니다 |
+| `society.systemNotice` | `factual: true` | 상태 전이·참여자 변동은 발생한 사실 |
+| `society.transitionPropose` / `.transitionConfirm` | `factual: true` | 사람이 낸 제안·합의 |
+| `society.settlementConfirm` | `factual: true` | 확인 행위 |
+| `society.recruitPost` / `.recruitApply` | `factual: true` | |
+| `society.evaluationForm` | `factual: true` | |
+| **`society.agentResponse`** | **`confidence` 필수** | mentor·ethos 산출물 — F3의 근거·신뢰 표기 대상 |
+| **`society.settlementView`** | **`confidence` 필수** | afo 산출물. C3 규칙상 afo의 역할이 "정산 내역 산출·증적 제시"이므로 신뢰 표기가 붙어야 한다 |
 
-- `society.transitionConfirm`·`society.settlementConfirm` — 확인 행위에는 초안 개념이 없다
-- `society.evaluationForm` — **의도적으로 제외한다.** 상호평가는 짧아 재작성 부담이 작은 반면 민감도가 높다. 저장하지 않는 편이 낫다
+**규칙은 하나로 요약된다: 에이전트가 산출한 두 역할만 `confidence`, society가 발행하는 나머지는 `factual`.**
 
-### 1.2 초안을 append-only 증적에 남길 것인가 (회신 Q2)
+## 3. 초안의 쓰기 의미 — 저장 위치 분리로는 부족하다
 
-**남기지 않는다. 확정.**
+**지적이 맞다.** v0.3은 "덮어쓰기 가능한 별도 저장소"라고만 적었고, 그것으로 충분하다고 읽힐 여지가 있었다. 같은 초안의 체크포인트가 append-only 스트림에 쌓이면 **그것만으로 타자 리듬이 복원된다** — 저장소를 나눠도 의미가 append면 §1.2에서 막으려던 것이 그대로 일어난다.
 
-F1의 append-only 증적은 "**모든 메시지·전이**"를 대상으로 하며, 초안은 아직 메시지가 아니다. 세 가지 이유로 경계를 명확히 둔다.
+society가 지킬 것을 구체화한다.
 
-1. **성질이 다르다.** append-only는 *발생한 사실*의 기록이다. 초안은 발생하지 않았고, 본질적으로 계속 덮어써진다 — append-only 저장소에 넣으면 한 메시지를 쓰는 동안 수십 개 리비전이 영구히 쌓인다.
-2. **감사 가치가 없다.** "보내지 않은 말"은 파티 생애주기의 증적이 아니다. 분쟁 시 근거가 되는 것은 전송된 메시지와 전이다.
-3. **프라이버시.** 사용자가 쓰다 지운 문장이 영구 보존되는 것은 생태계의 방향(ethos 비기억 모드, mentor 무프로파일링)과 어긋난다. I-3(회원 저장소 불변 조건 우선)의 취지에도 맞지 않는다.
-
-초안은 **덮어쓰기 가능한 별도 저장소**에 두고, 전송 시 삭제한다. 전송된 메시지만 증적에 들어간다.
-
-### 1.3 M1에 StepFlow가 필요한가 (회신 Q3)
-
-**필요하지 않다. 우선순위를 올리지 않아도 된다.**
-
-M1 범위는 C1·F1·F2(사람만)이고 완료 기준은 "파티 1개가 Draft→Completed 전 과정 통과"다. 여기서 다단계 흐름이 필요해 보이는 것은 두 가지인데 둘 다 아니다.
-
-- **전이 명령**은 제안 → 합의 2단이다. "제안 내용 표시(Detail) + 동의·거부(SemanticAction)"로 충분하고, 회신의 제안 그대로다.
-- **상호평가**는 항목 수가 적은 단일 양식이다. 다단계가 아니다.
-
-**StepFlow가 실익을 갖는 지점은 M3의 모집 흐름(F4)이다** — 공고 작성 → 게시 → 응모 → 선발이 실제 다단계다. 그때 요청하겠다.
-
-### 1.4 에이전트 응답 신뢰 표기의 방어선 강제 (회신 Q4)
-
-**요청한다.** 회신이 제시한 2번(렌더러/`PlanGuard`가 강제)을 택한다.
-
-근거는 F3("에이전트 메시지에는 근거·신뢰 표기를 포함한다 — 각 저장소의 기존 규율 준수")이고, 이 요구는 **조용히 실패하는 종류**다. mentor는 3중 검사기, ethos는 근거 하한, afo는 승인 패키지 증적을 각자 산출하는데, 표기가 화면에서 빠져도 에러가 나지 않는다. "society가 잊어도 빠지지 않는다"는 회신의 논거가 정확하다.
-
-**적용 범위 제한을 함께 요청한다.** `sourceAgent`가 있는 컴포넌트에만 강제하고, society 자신이 발행하는 `society.systemNotice`(상태 전이·참여자 변동)에는 적용하지 않는다. 시스템 메시지는 에이전트 추정이 아니라 확정 사실이므로 신뢰 표기가 오히려 의미를 흐린다.
-
-### 1.5 예약할 역할 접두 (회신 Q5)
-
-`platform.`에 더해 **아래를 예약 요청한다.** 근거는 전부 society 불변 조건이다.
-
-| 예약 대상 | 근거 |
+| 항목 | 규정 |
 |---|---|
-| `society.admin.` | 운영자 전용 화면(채널 강제 종료·참여자 제재). 에이전트가 제안할 수 있어야 할 이유가 없다 |
-| `society.transition.` | **I-4** — 법적 효력이 있는 행위는 society가 실행하지 않으며, C3 참여 규칙상 **에이전트는 자문 참여자이지 실행 주체가 아니다.** 전이는 제안이든 합의든 사람의 행위다 |
-| `society.settlementConfirm` | 확인 버튼을 에이전트가 생성할 수 없어야 한다. slime 위협 모델의 "가짜 승인 버튼" 방어와 같은 취지 |
+| 키 | `(taskId, subject)` 단일 행 |
+| 쓰기 | **upsert만.** 리비전·이력 컬럼을 두지 않는다 |
+| 삭제 | 물리 삭제. tombstone·soft-delete를 남기지 않는다 |
+| **Outbox 제외** | **초안 테이블에 Transactional Outbox 트리거를 걸지 않는다.** 걸면 체크포인트가 이벤트 스트림으로 흘러 들어가 append 의미가 되살아난다 |
+| 감사 | 초안 읽기·쓰기를 감사 로그에 남기지 않는다. 남길 사실이 아니다 |
 
-**예약하지 말아야 할 것을 함께 밝힌다.** `society.settlementView`(정산 내역 표시)는 **afo가 제안해야 한다** — C3 규칙상 afo의 역할이 "정산 내역 산출, 승인 패키지·증적 제시"이기 때문이다. 표시는 에이전트, 확인은 사람으로 갈라지는 것이 I-4의 실제 경계다.
+**Outbox 제외가 특히 중요하다.** society는 F1의 "메시지·전이를 append-only 증적과 원자적으로 기록"을 위해 Outbox 패턴을 쓸 예정인데(a_guild·afo 선례), 테이블 단위로 트리거를 거는 구현이 흔하다. 초안 테이블이 그 범위에 들어가면 지적한 상황이 정확히 재현된다. **설계 시점에 명시적으로 배제한다.**
 
-같은 이유로 `society.agentResponse`도 예약하지 않는다.
+### 3.1 평가 표면의 경고 차별화
 
-### 1.6 society Hub의 정책 표 (회신 Q6)
+평가 초안 미저장이 유실을 뜻한다는 지적을 수용한다. society UI 판단으로 답한다.
 
-**slime 배포판을 쓴다. 자체 표를 만들지 않는다.**
+`society.evaluationForm`에서는 다른 표면과 경고를 달리한다.
 
-- society가 정책을 다르게 할 이유가 없다. 고위험·프라이버시·접근성 규칙은 slime이 정한 것이 그대로 맞다.
-- 표가 갈라지면 "society에서만 통과하는 UI"가 생긴다. 이는 배치 C를 허용한 근거(기기가 최후 방어선)를 약화시킨다.
-- society 고유 규칙이 필요해지면 **분기시키지 않고 slime 배포판에 추가를 요청**한다.
+- 경고 시점을 앞당긴다 — 리스 만료 **T-60초**(다른 표면은 T-10초 flush로 충분하지만 여기는 저장이 없다)
+- 문구가 사후 복구가 아니라 **사전 행동**을 요구해야 한다: "작성 내용이 저장되지 않습니다. 지금 제출하거나 창을 활성 상태로 두세요"
+- 만료 후 재진입 시 빈 양식을 복구된 것처럼 보이지 않게 한다
 
-따라서 다이제스트 공개 방식은 지금 정할 필요가 없다. society Hub는 배포판 다이제스트를 그대로 보고한다.
+## 4. 예약 목록을 배포 설정으로 — 수용
 
-**taskId 발급 규약 (회신 §6.1 관련).** 회신 제안대로 사용자 범위로 발급하되, **taskId에 넣는 사용자 식별자는 §6.2의 불투명 `subject`와 같은 값을 쓴다.**
+`core` 기본값이 아니라 배포 설정으로 둔 판단에 동의한다. 예약이 늘어나는 것은 제품 판단인데 slime 라이브러리 버전에 묶이면 예약 하나에 slime 릴리스를 기다려야 한다.
+
+society Hub 배포 설정에 넣을 값:
 
 ```
-society.channel.{channelId}.reply.{opaqueSubject}
+platform.                  (slime 기본, 유지)
+society.admin.
+society.transition.
+society.settlementConfirm
 ```
 
-이메일·표시 이름 등 재식별 가능한 값을 taskId에 넣지 않는다. taskId는 로그·스냅샷·감사에 널리 퍼지는 값이므로, 여기에 식별 정보가 들어가면 §6.2에서 `subject`를 불투명하게 만든 의미가 사라진다.
+근거는 v0.3 §1.5와 같다 — I-4와 C3 참여 규칙상 **표시는 에이전트, 확인·전이는 사람**이다. `society.settlementView`는 afo가 제안해야 하므로 예약하지 않는다.
 
----
+## 5. 역할 표 (최종)
 
-## 2. 배치 C의 조건 수용 (회신 §2.3)
+| `semanticRole` | `riskClass` | `adaptationCeiling` | 신뢰 표기 | 예약 | 초안 |
+|---|---|---|---|---|---|
+| `society.channelList` | `low` | — | `factual` | | — |
+| `society.messageThread` | `low` | — | `factual` | | — |
+| `society.messageCompose` | `low` | — | `factual` | | **대상** |
+| `society.systemNotice` | `low` | — | `factual` | | — |
+| `society.agentResponse` | `low` | — | **`confidence`** | | — |
+| `society.settlementView` | `medium` | — | **`confidence`** | | — |
+| `society.transitionPropose` | `medium` | — | `factual` | **예약** | — |
+| `society.transitionConfirm` | **`high`** | `adaptive` 이하 | `factual` | **예약** | — |
+| `society.settlementConfirm` | **`high`** | **`fixed`** | `factual` | **예약** | — |
+| `society.recruitPost` / `.recruitApply` | `low` | — | `factual` | | M3에서 재검토(§1) |
+| `society.evaluationForm` | `medium` | — | `factual` | | **미저장**(§3.1) |
 
-| 조건 | society 답 |
-|---|---|
-| 정책 표 출처 | slime 배포판 사용 (§1.6). 런타임 정책 주입 경로를 만들지 않는다 |
-| 계약 버전 | `core`와 `contracts/` 버전을 함께 고정한다. minor 하위 호환·major는 `v2/` 분리 규칙을 따른다 |
-| 테넌시 격리 | `ContinuityToken.subject`(회신 §6.2) 구현을 **선행 조건으로 수용**한다. 그 전에는 다중 사용자 Hub를 운영하지 않는다 |
-| 감사 | `PlanGuard` 거부와 정책 `deny`를 society 감사에 기록한다. 과차단율 측정용 데이터로 제공 가능하다 |
+컴포넌트 대응: `messageCompose`는 Detail(작성 영역) + SemanticAction(전송·첨부) 분리. StepFlow는 M1에 쓰지 않는다.
 
-**세션 만료 시 토큰 회수**(회신 §6.2)는 society Hub가 구현한다. 인증 세션이 끊기면 해당 주체의 Continuity Token을 즉시 회수한다.
-
-## 3. 역할 표 확정 (회신 §5.1 반영)
-
-`riskClass` 도입으로 `society.*` 접두를 쓴다.
-
-| `semanticRole` | `riskClass` | `adaptationCeiling` | 컴포넌트 | 비고 |
-|---|---|---|---|---|
-| `society.channelList` | `low` | (제한 없음) | List | |
-| `society.messageThread` | `low` | | Detail | |
-| `society.messageCompose` | `low` | | **Detail**(작성 영역) | 전송·첨부는 별도 SemanticAction — 회신 지적 반영 |
-| `society.systemNotice` | `low` | | List | 신뢰 표기 강제 **제외**(§1.4) |
-| `society.agentResponse` | `low` | | Detail | 신뢰 표기 강제 **대상** |
-| `society.settlementView` | `medium` | | Detail | **afo가 제안** — 예약하지 않음 |
-| `society.transitionPropose` | `medium` | | Detail + SemanticAction | `society.transition.` 예약 |
-| `society.transitionConfirm` | **`high`** | `adaptive` 이하 | SemanticAction | 예약 |
-| `society.settlementConfirm` | **`high`** | **`fixed`** | SemanticAction | 예약. 표현 변형 금지 |
-| `society.recruitPost` / `.recruitApply` | `low` | | Detail + SemanticAction | M3. StepFlow는 그때 |
-| `society.evaluationForm` | `medium` | | Detail + SemanticAction | 초안 저장 안 함(§1.1) |
-
-## 4. society 측 남은 작업
+## 6. society 측 남은 작업
 
 | # | 작업 | 선행 |
 |---|---|---|
-| 1 | society Hub 구현 (`core` 라이브러리 사용) | `ContinuityToken.subject` |
-| 2 | 초안 저장소 (별도, 덮어쓰기, 7일 보존) | §1.1 확인 |
-| 3 | taskId 발급 규약 구현 (불투명 subject) | 생태계 계정 규약 |
-| 4 | `PlanGuard` 거부·정책 deny 감사 기록 | Hub 구현 |
-| 5 | 세션 만료 → 토큰 회수 | 인증 발급자 확정 |
-| 6 | 역할 컴포넌트 정의 등록 (§3) | 계약 버전 고정 |
+| 1 | society Hub 구현 (`core` 라이브러리) | `subject` 구현이 main에 병합 |
+| 2 | 초안 저장소 — upsert 전용, Outbox 제외(§3) | Hub 구현 |
+| 3 | 세션 만료 → 토큰 회수 + 초안 삭제 (동일 트랜잭션) | 발급자 확정 |
+| 4 | taskId 발급 규약 (불투명 subject) | 생태계 계정 규약 |
+| 5 | `PlanGuard` 거부·정책 deny 감사 기록 | Hub 구현 |
+| 6 | 역할 컴포넌트 정의 등록 (§5) + `factual` 선언 | 계약 버전 고정 |
+| 7 | 예약 목록 배포 설정 (§4) | Hub 구현 |
+| 8 | 평가 표면 경고 차별화 (§3.1) | 렌더러 연동 |
 
-**1·3·5가 생태계 계정 설계(발급자 독립 + `(issuer, sub)` → `user_id` 매핑)에 의존한다.** 그쪽이 정해지면 불투명 `subject`의 실제 형태가 결정된다.
+**1·3·4가 생태계 계정 설계(발급자 독립 + `(issuer, sub)` → `user_id` 매핑)에 의존한다.** 그쪽이 정해져야 불투명 `subject`의 실제 형태가 결정된다.
 
-## 5. 남은 확인 사항
+## 7. 남은 확인 사항
 
 | # | 항목 | 주체 |
 |---|---|---|
-| 1 | 미전송 초안 보존 기간 7일 | society 운영 정책 **[확인 필요]** |
-| 2 | `ContinuityToken.subject` 구현 시점 | slime — society Hub 착수의 선행 조건 |
-| 3 | 초안 체크포인트 구현 시점 | slime — 웹 interactive 사용의 선결 조건 |
-| 4 | 에이전트 응답 신뢰 표기 `PlanGuard` 규칙 | slime — §1.4로 요청함 |
-| 5 | 예약 역할 3건 반영 | slime — §1.5로 요청함 |
+| 1 | `proposal-review-skwzec` 브랜치의 main 병합 시점 | slime |
+| 2 | 모집 공고를 "미게시 공고" 도메인 객체로 두는 설계 | society — M3 |
+| 3 | 평가 표면 경고 문구·시점 | society **[확인 필요 — UI 문구]** |
 
 ---
 
@@ -179,11 +165,10 @@ society.channel.{channelId}.reply.{opaqueSubject}
 | 에이전트 응답의 근거·신뢰 표기 | 같은 문서 F3 |
 | 에이전트는 자문 참여자이지 실행 주체가 아님 | 같은 문서 §3 "에이전트 참여 규칙(C3 공통)" |
 | afo의 역할은 정산 내역 산출·증적 제시 | 같은 표 |
-| M1 범위와 완료 기준 | 같은 문서 §7 로드맵 |
 | 모집 흐름은 M3 | 같은 문서 F4·§7 |
 | 법적 효력 행위를 society가 실행하지 않음 | `society/docs/society-architecture.md` I-4 |
-| 회원 저장소 불변 조건 우선 | 같은 문서 I-3 |
-| 리스 만료에 준비 단계 없음 | [slime 회신 v1.0](slime-response-to-society.md) §1.1 |
-| 기기가 최후 방어선 | 같은 회신 §2.1 |
-| `riskClass` 도입 | `contracts/semantic-component.schema.json` |
-| 예약 역할 검사 | `core/src/commonMain/kotlin/slime/core/plan/AgentFusion.kt` |
+| 초안 보존 상한 24시간 | `core/.../continuity/DraftCheckpoint.kt` `MAX_RETENTION_MS` |
+| 체크포인트 규칙 2조 | 같은 파일 `IDLE_DEBOUNCE_MS`·`LEASE_MARGIN_MS` |
+| `subject` 불투명 식별자 | `contracts/continuity-token.schema.json` |
+| 신뢰 표기 강제 규칙 | `core/.../plan/PlanGuard.kt` — `agentSourced && !factual && confidence == null` |
+| Outbox 선례 | `a_guild` Transactional Outbox 구현 |
