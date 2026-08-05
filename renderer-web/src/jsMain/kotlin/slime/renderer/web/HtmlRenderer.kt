@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import slime.core.continuity.DraftCheckpoint
 import slime.core.plan.PlanGuard
 
 /** 렌더러가 아는 장치 관점의 상태 — Continuity grant, Propose 승인 여부, 채널 연결. */
@@ -69,7 +70,7 @@ object HtmlRenderer {
         if (context.draftLossImminent) {
             sb.append(
                 """<div class="draft-loss-warning" role="alert">""" +
-                    """작성 내용이 저장되지 않습니다 — 지금 제출하거나 창을 활성 상태로 두세요""" +
+                    """작성 중인 내용은 임시 저장되지 않습니다 — 지금 제출하거나 창을 활성 상태로 두세요""" +
                     """</div>"""
             )
         }
@@ -242,11 +243,13 @@ object HtmlRenderer {
     ): String {
         val id = component.str("componentId")
         val policy = component.str("draft")
-        val persisted = policy == "persisted"
-        val note = if (persisted) {
-            "작성 중인 내용은 자동 저장됩니다"
+        // 상한을 문구에서 빼면 두 번째 조용한 유실 경로가 생긴다 — 이틀 뒤에 돌아온
+        // 사용자는 "저장됩니다"라고 안내받은 초안이 사라진 것을 발견한다.
+        // 숫자는 상수에서 유도한다: 보존 기간이 바뀌면 문구도 함께 바뀌어야 한다.
+        val note = if (policy == "persisted") {
+            "작성 중인 내용은 ${DraftCheckpoint.MAX_RETENTION_MS / 3_600_000}시간까지 임시 저장됩니다"
         } else {
-            "작성 중인 내용은 저장되지 않습니다"
+            "작성 중인 내용은 임시 저장되지 않습니다"
         }
         val disabled = if (actionsDisabled) """ disabled aria-disabled="true"""" else ""
         return """<section class="pattern-detail compose-area">""" +

@@ -2,6 +2,7 @@ package slime.renderer.web
 
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import slime.core.continuity.DraftCheckpoint
 import slime.core.continuity.DraftPolicy
 import slime.core.plan.ContextFactView
 import slime.core.plan.Density
@@ -299,7 +300,10 @@ class HtmlRendererTest {
         val html = HtmlRenderer.render(plan(compose = DraftPolicy.PERSISTED), interactive)
         assertTrue("compose-field" in html, "쓰는 자리는 읽는 자리와 다르게 그린다")
         assertTrue("""data-draft="persisted"""" in html)
-        assertTrue("작성 중인 내용은 자동 저장됩니다" in html)
+        // 보존 상한이 문구에 없으면 이틀 뒤 돌아온 사용자에게 두 번째 조용한 유실이 된다.
+        // 숫자는 상수에서 유도하므로 보존 기간을 바꾸면 문구도 따라 바뀐다.
+        val hours = DraftCheckpoint.MAX_RETENTION_MS / 3_600_000
+        assertTrue("작성 중인 내용은 ${hours}시간까지 임시 저장됩니다" in html, html)
         // 만료가 임박하지 않아도 상시 표시한다 — 그때 알리면 이미 쓴 사람에게는 늦다
         assertFalse("draft-loss-warning" in html)
     }
@@ -308,7 +312,8 @@ class HtmlRendererTest {
     fun aSurfaceThatKeepsNothingSaysSoBeforeAnythingIsTyped() {
         val html = HtmlRenderer.render(plan(compose = DraftPolicy.NOT_PERSISTED), interactive)
         assertTrue("""data-draft="notPersisted"""" in html)
-        assertTrue("작성 중인 내용은 저장되지 않습니다" in html)
+        // "임시"가 빠지면 제출 자체가 저장되지 않는다로 읽힌다 — 잃는 것은 초안이지 제출물이 아니다
+        assertTrue("작성 중인 내용은 임시 저장되지 않습니다" in html)
     }
 
     @Test
@@ -317,7 +322,7 @@ class HtmlRendererTest {
         val warned = RenderContext("device:web.a", "interactive", draftLossImminent = true)
         val html = HtmlRenderer.render(plan(compose = DraftPolicy.NOT_PERSISTED), warned)
         assertTrue("""role="alert"""" in html)
-        assertTrue("지금 제출하거나" in html)
+        assertTrue("임시 저장되지 않습니다 — 지금 제출하거나 창을 활성 상태로 두세요" in html)
     }
 
     @Test
