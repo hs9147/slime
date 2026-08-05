@@ -276,9 +276,9 @@ class ChannelProtocolTest {
             .filter { it.str("pattern") in setOf("Detail", "List", "GlanceCapsule", "PrivacyVeil") }
             .map { it.str("componentId") }
         assertEquals(
-            listOf("optionComparison", "weatherNote"),
+            listOf("optionComparison", "messageCompose", "weatherNote"),
             roles,
-            "여행 에이전트와 날씨 에이전트의 조각이 한 화면에 함께 온다",
+            "세 에이전트의 조각이 한 화면에 함께 오고, 신뢰 등급 순서가 유지된다",
         )
     }
 
@@ -296,6 +296,90 @@ class ChannelProtocolTest {
             .associate { it.str("componentId") to it.str("pattern") }
         assertEquals("PrivacyVeil", byRole["optionComparison"], "개인 일정은 가린다")
         assertEquals("Detail", byRole["weatherNote"], "공개 정보까지 가리지는 않는다")
+    }
+
+    private fun Envelope.component(id: String): JsonObject =
+        obj()["components"]!!.jsonArray.map { it.jsonObject }.single { it.str("componentId") == id }
+
+    @Test
+    fun theComposeAreaDeclaresWhetherItsDraftSurvives() = hubTest {
+        val (context, plan) = expectContextThenPlan()
+        // 렌더러가 저장·경고 시점을 같은 함수로 판단하려면 리스 만료 시각이 필요하다
+        assertTrue(context.obj().str("leaseUntil")!!.toLong() > 0)
+
+        val compose = plan.component("messageCompose")
+        assertEquals("composeField", compose.str("implementation"))
+        assertEquals("persisted", compose.str("draft"))
+
+        sendEnvelope("slime.user.setting", buildJsonObject {
+            put("evaluationForm", JsonPrimitive(true))
+        }, id = "c1")
+        val (_, evaluation) = expectContextThenPlan()
+        assertEquals("notPersisted", evaluation.component("evaluationForm").str("draft"))
+    }
+
+    @Test
+    fun aCheckpointIsStoredWithoutRedrawingTheScreen() = hubTest {
+        expectContextThenPlan()
+
+        sendEnvelope("slime.draft.checkpoint", buildJsonObject {
+            put("componentId", JsonPrimitive("messageCompose"))
+            put("text", JsonPrimitive("쓰다 만 답장"))
+            put("reason", JsonPrimitive("idle"))
+        }, id = "d1")
+
+        // 저장이 화면을 다시 밀면 타이핑 중에 입력란이 갈린다 — 응답이 없어야 한다.
+        // (다음 유효 봉투의 응답이 바로 오면 통과)
+        sendEnvelope("slime.context.fact", buildJsonObject {
+            put("checkingWeather", JsonPrimitive(true))
+        }, id = "c1")
+        val (_, plan) = expectContextThenPlan()
+        assertEquals(
+            listOf("쓰다 만 답장"),
+            plan.component("messageCompose")["text"]!!.jsonArray.map { it.jsonPrimitive.content },
+            "돌아온 사용자는 쓰던 자리에서 이어 쓴다",
+        )
+    }
+
+    @Test
+    fun sendingClearsTheDraft() = hubTest {
+        expectContextThenPlan()
+
+        sendEnvelope("slime.draft.checkpoint", buildJsonObject {
+            put("componentId", JsonPrimitive("messageCompose"))
+            put("text", JsonPrimitive("쓰다 만 답장"))
+        }, id = "d1")
+        sendEnvelope("slime.user.action", buildJsonObject {
+            put("actionId", JsonPrimitive("act.send"))
+        }, id = "a1")
+
+        val (_, plan) = expectContextThenPlan()
+        assertEquals(
+            null,
+            plan.component("messageCompose")["text"],
+            "보낸 글은 더 이상 초안이 아니다",
+        )
+    }
+
+    @Test
+    fun aHeartbeatRenewsTheLeaseWithoutRedrawingTheScreen() = hubTest {
+        val (first, _) = expectContextThenPlan()
+        val before = first.obj().str("leaseUntil")!!.toLong()
+
+        sendEnvelope("slime.continuity.heartbeat", buildJsonObject {}, id = "h1")
+        val renewed = receiveEnvelope()
+        assertEquals("slime.render.context", renewed.type)
+        assertTrue(
+            renewed.obj().str("leaseUntil")!!.toLong() >= before,
+            "하트비트는 리스를 늘린다",
+        )
+
+        // 계획은 오지 않아야 한다 — 10초마다 화면을 다시 그리면 쓰던 자리가 흔들린다
+        sendEnvelope("slime.context.fact", buildJsonObject {
+            put("walking", JsonPrimitive(true))
+        }, id = "c1")
+        val (_, plan) = expectContextThenPlan()
+        assertEquals("summary", plan.firstComponentDensity())
     }
 
     @Test

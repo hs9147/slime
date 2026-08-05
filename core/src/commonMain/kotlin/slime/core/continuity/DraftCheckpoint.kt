@@ -1,6 +1,25 @@
 package slime.core.continuity
 
 /**
+ * 이 작성 영역의 미전송 입력을 서버가 보관하는가.
+ *
+ * 계획이 선언하고 렌더러가 따른다. 렌더러가 짐작하면 안 된다 — 보관 여부는
+ * 도메인 판단이고(평가 초안은 보관하지 않는다), 틀리게 짐작하면 사용자에게
+ * 없는 안전을 약속하거나 있는 안전을 숨기게 된다.
+ */
+enum class DraftPolicy(val wire: String) {
+    /** 체크포인트를 서버에 올린다. 리스가 만료돼도 돌아오면 이어진다. */
+    PERSISTED("persisted"),
+
+    /** 보관하지 않는다. 리스 만료가 곧 유실이다. */
+    NOT_PERSISTED("notPersisted");
+
+    companion object {
+        fun from(wire: String?): DraftPolicy? = entries.firstOrNull { it.wire == wire }
+    }
+}
+
+/**
  * 미전송 초안의 체크포인트 시점 판단.
  *
  * 유실 위험은 **리스 만료**에서 온다. 명시적 인계에는 준비 단계가 있어 미커밋 입력을
@@ -22,6 +41,15 @@ object DraftCheckpoint {
      * 이어 주는 것" 하나뿐이므로, 그 복구 시나리오보다 오래 둘 근거가 없다.
      */
     const val MAX_RETENTION_MS = 24 * 60 * 60 * 1000L
+
+    /**
+     * 보관하지 않는 표면에서 만료를 미리 알리는 시점.
+     *
+     * [LEASE_MARGIN_MS]보다 훨씬 이른 이유는 요구하는 행동이 다르기 때문이다.
+     * 보관되는 표면의 10초는 **기계가 저장할 시간**이지만, 여기서의 60초는
+     * **사람이 제출을 마칠 시간**이다.
+     */
+    const val UNRECOVERABLE_WARN_MS = 60_000L
 
     enum class Reason {
         /** 입력이 멈춰 안정된 상태 */
@@ -45,7 +73,11 @@ object DraftCheckpoint {
         lastEditAt: Long,
         lastFlushAt: Long,
         leaseUntil: Long?,
+        policy: DraftPolicy = DraftPolicy.PERSISTED,
     ): Decision {
+        // 보관하지 않기로 한 표면에는 보낼 곳이 없다. 대신 [shouldWarnOfLoss]로 미리 알린다.
+        if (policy == DraftPolicy.NOT_PERSISTED) return Decision.Hold
+
         // 저장한 뒤로 바뀐 것이 없으면 보낼 것도 없다
         if (lastEditAt <= lastFlushAt) return Decision.Hold
 
@@ -57,6 +89,27 @@ object DraftCheckpoint {
         if (now - lastEditAt >= IDLE_DEBOUNCE_MS) return Decision.Flush(Reason.IDLE)
 
         return Decision.Hold
+    }
+
+    /**
+     * 만료가 임박했음을 사용자에게 알려야 하는가.
+     *
+     * 보관되는 표면에서는 알리지 않는다 — T-10초 flush가 조용히 처리하므로 알릴 사실이
+     * 없고, 아무 일도 일어나지 않을 일을 경고하면 다음 경고가 무시된다.
+     *
+     * 보관하지 않는 표면에서만, 되돌릴 수 없는 유실이 일어나기 전에 알린다. 문구는
+     * 사후 복구가 아니라 **사전 행동**을 요구해야 한다 — 만료 후에는 할 수 있는 일이 없다.
+     *
+     * @param hasInput 지금 작성 중인 내용이 있는가. 없으면 잃을 것도 없다.
+     */
+    fun shouldWarnOfLoss(
+        now: Long,
+        leaseUntil: Long?,
+        hasInput: Boolean,
+        policy: DraftPolicy,
+    ): Boolean {
+        if (policy != DraftPolicy.NOT_PERSISTED || !hasInput || leaseUntil == null) return false
+        return leaseUntil - now <= UNRECOVERABLE_WARN_MS
     }
 
     /**

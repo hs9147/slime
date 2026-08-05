@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import slime.core.continuity.DraftCheckpoint
 import slime.core.plan.PlanGuard
 
 /** 렌더러가 아는 장치 관점의 상태 — Continuity grant, Propose 승인 여부, 채널 연결. */
@@ -13,6 +14,11 @@ data class RenderContext(
     val grant: String,          // "interactive" | "observe"
     val confirmed: Boolean = false, // requireConfirmation 계획의 사용자 승인 여부
     val connected: Boolean = true,  // 채널이 끊기면 조작을 막는다 (DegradedModeShell)
+    /**
+     * 보관하지 않는 작성 영역에서 리스 만료가 임박했는가.
+     * 판단은 `DraftCheckpoint.shouldWarnOfLoss`가 하고 여기서는 표시만 한다.
+     */
+    val draftLossImminent: Boolean = false,
 )
 
 /**
@@ -59,6 +65,16 @@ object HtmlRenderer {
             )
         }
 
+        // 만료 후에는 할 수 있는 일이 없다 — 사후 복구가 아니라 지금 할 행동을 말한다.
+        // role=alert: 잃을 수 있는 일이므로 정중히 기다리지 않는다.
+        if (context.draftLossImminent) {
+            sb.append(
+                """<div class="draft-loss-warning" role="alert">""" +
+                    """작성 중인 내용은 임시 저장되지 않습니다 — 지금 제출하거나 창을 활성 상태로 두세요""" +
+                    """</div>"""
+            )
+        }
+
         if (needsConfirmation) {
             sb.append(
                 """<div class="confirm-banner" role="alertdialog" aria-label="확인 필요">""" +
@@ -86,6 +102,12 @@ object HtmlRenderer {
             val describedBy = a11y?.str("description")?.takeIf { it.isNotEmpty() }
             val text = (c["text"] as? JsonArray).orEmpty()
                 .mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }
+            // 작성 영역은 패턴이 아니라 구현체 힌트로 갈린다 — 같은 Detail이라도
+            // 사용자가 쓰는 자리이면 읽는 자리와 다르게 그려야 한다.
+            if (c.str("implementation") == "composeField") {
+                sb.append(composeArea(c, name, describedBy, text, actionsDisabled))
+                continue
+            }
             when (val pattern = c.str("pattern")) {
                 "SemanticAction" -> {
                     val disabledAttrs = if (actionsDisabled) """ disabled aria-disabled="true"""" else ""
@@ -201,6 +223,44 @@ object HtmlRenderer {
 
         sb.append("</div>")
         return sb.toString()
+    }
+
+    /**
+     * 사용자가 직접 쓰는 자리.
+     *
+     * 미전송 입력이 어떻게 되는지는 **상시 표시**한다 — 만료가 임박했을 때만 알리면
+     * 그때는 이미 늦고, 그 전에 쓴 사람은 저장되는 줄 알고 썼을 수 있다.
+     *
+     * `data-component-id`는 textarea에만 둔다. 이 자리에서 사용자의 위치는 감싼 영역이
+     * 아니라 입력란 자체이므로, 초점 복귀가 입력란으로 가야 한다.
+     */
+    private fun composeArea(
+        component: JsonObject,
+        name: String,
+        describedBy: String?,
+        text: List<String>,
+        actionsDisabled: Boolean,
+    ): String {
+        val id = component.str("componentId")
+        val policy = component.str("draft")
+        // 상한을 문구에서 빼면 두 번째 조용한 유실 경로가 생긴다 — 이틀 뒤에 돌아온
+        // 사용자는 "저장됩니다"라고 안내받은 초안이 사라진 것을 발견한다.
+        // 숫자는 상수에서 유도한다: 보존 기간이 바뀌면 문구도 함께 바뀌어야 한다.
+        val note = if (policy == "persisted") {
+            "작성 중인 내용은 ${DraftCheckpoint.MAX_RETENTION_MS / 3_600_000}시간까지 임시 저장됩니다"
+        } else {
+            "작성 중인 내용은 임시 저장되지 않습니다"
+        }
+        val disabled = if (actionsDisabled) """ disabled aria-disabled="true"""" else ""
+        return """<section class="pattern-detail compose-area">""" +
+            """<h3>${esc(name)}</h3>""" +
+            (describedBy?.let { """<p class="a11y-description">${esc(it)}</p>""" } ?: "") +
+            """<textarea class="compose-field" data-component-id="${esc(id)}" """ +
+            """data-draft="${esc(policy)}" rows="3" """ +
+            """aria-label="${esc(name)}" aria-describedby="draft-note-${esc(id)}"""" +
+            """$disabled>${esc(text.joinToString("\n"))}</textarea>""" +
+            """<p class="draft-note" id="draft-note-${esc(id)}">${esc(note)}</p>""" +
+            """</section>"""
     }
 
     /**

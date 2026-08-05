@@ -231,11 +231,18 @@ class VariantPlanner(
         val shown = ordered.take(componentBudget(surface))
         val withheld = ordered.size - shown.size
 
+        // 글랜서블 표면(워치·글래스)에서는 글을 쓰지 않는다 — 상세도 작성도 다른 기기로 넘긴다
+        val glanceable = surface == "watch" || surface == "glasses"
+
         for (c in shown) {
             val hide = veiled && c.privacy != "public"
+            // 가린 자리에서는 쓸 수 없다 — 보내지 않은 내용을 고칠 수는 없기 때문이다
+            val composing = c.compose != null && !hide && !glanceable
             val contentPattern = when {
                 hide -> "PrivacyVeil"
-                surface == "watch" || surface == "glasses" -> "GlanceCapsule"
+                glanceable -> "GlanceCapsule"
+                // 작성 영역은 밀도로 접지 않는다. 접으면 쓰던 사람이 마칠 방법을 잃는다.
+                composing -> "Detail"
                 density == Density.SUMMARY -> "List"
                 else -> "Detail"
             }
@@ -245,6 +252,8 @@ class VariantPlanner(
                 componentId = c.role,
                 pattern = contentPattern,
                 density = density,
+                implementation = if (composing) "composeField" else null,
+                draft = if (composing) c.compose else null,
                 sourceAgent = c.sourceAgent,
                 factual = c.factual,
                 // 에이전트가 낸 추정에는 신뢰도를 함께 싣는다 (society F3)
@@ -261,8 +270,6 @@ class VariantPlanner(
             )
 
             // 요약 밀도에서는 상세를 접어 두고 사용자가 요청할 때만 편다.
-            // 글랜서블 표면(워치·글래스)은 상세를 아예 두지 않는다 — 다른 기기로 넘긴다.
-            val glanceable = surface == "watch" || surface == "glasses"
             if (!hide && !inlineDetails && !glanceable && c.details.isNotEmpty()) {
                 components += PlanComponent(
                     componentId = "${c.role}.details",

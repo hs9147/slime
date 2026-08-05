@@ -88,6 +88,14 @@ object PlanGuard {
                     reasons += "components[$i]: 에이전트가 낸 내용에 신뢰 표기 없음 " +
                         "(확정 사실이면 factual로 선언할 것)"
                 }
+                // 작성 영역은 미전송 입력의 운명을 밝혀야 한다. 밝히지 않으면 렌더러가
+                // 짐작하게 되고, 짐작이 틀리면 사용자는 없는 안전을 믿고 글을 쓴다.
+                if (component?.str("implementation") == "composeField" &&
+                    component.str("draft") !in setOf("persisted", "notPersisted")
+                ) {
+                    reasons += "components[$i]: 작성 영역에 draft 정책 없음 " +
+                        "(미전송 입력을 보관하는지 밝힐 것)"
+                }
                 val textCount = runCatching { (component?.get("text") as? JsonArray)?.size }
                     .getOrNull() ?: 0
                 // 내용을 그대로 실어 보내면 화면에서 가려도 기기에 도착한 것이다

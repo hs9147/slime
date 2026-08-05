@@ -95,7 +95,12 @@
         "density": { "$ref": "common.schema.json#/$defs/density" },
         "implementation": {
           "type": "string",
-          "description": "구현체 힌트 (button, voiceCommand, tile 등). 렌더러가 최종 결정."
+          "description": "구현체 힌트 (button, voiceCommand, tile, composeField 등). 렌더러가 최종 결정."
+        },
+        "draft": {
+          "type": "string",
+          "enum": ["persisted", "notPersisted"],
+          "description": "작성 영역(implementation=composeField)의 미전송 입력 처리. persisted면 체크포인트를 Hub로 올려 리스 만료 후 복구하고, notPersisted면 보관하지 않으므로 만료가 곧 유실이다. 작성 영역에는 필수 — 렌더러가 짐작하면 없는 안전을 약속하게 된다."
         },
         "actionId": {
           "type": "string",

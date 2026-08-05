@@ -88,6 +88,22 @@ def main():
             else:
                 print(f"ok   negative {schema_name} -{field}")
 
+    # 3-1. 작성 영역의 draft 값은 열거된 둘 중 하나여야 한다.
+    #      오타가 통과하면 렌더러가 "보관 안 함"으로 읽어 조용히 다르게 동작한다.
+    plan_validator = Draft202012Validator(
+        schemas["ui-plan.schema.json"], registry=registry, format_checker=FormatChecker()
+    )
+    plan_base = json.loads((ROOT / "examples" / "ui-plan.example.json").read_text())
+    for value, should_pass in [("persisted", True), ("notPersisted", True), ("kept", False)]:
+        instance = json.loads(json.dumps(plan_base))
+        instance["components"][0]["implementation"] = "composeField"
+        instance["components"][0]["draft"] = value
+        if plan_validator.is_valid(instance) != should_pass:
+            failures.append(f"ui-plan: draft={value} 판정이 기대와 다름")
+            print(f"FAIL draft   {value}")
+        else:
+            print(f"ok   draft   {value}")
+
     # 4. 조건부 규칙: 고위험은 이름 접두가 아니라 riskClass로도 강제되어야 한다
     #    (네임스페이스 접두를 쓰는 소비자가 이름 규약을 못 쓰기 때문)
     sc_validator = Draft202012Validator(

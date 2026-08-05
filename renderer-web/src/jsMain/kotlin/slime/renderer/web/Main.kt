@@ -9,9 +9,12 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.w3c.dom.HTMLElement
 import org.w3c.dom.HTMLInputElement
+import org.w3c.dom.HTMLTextAreaElement
 import slime.core.bus.Envelope
 import slime.core.channel.ChannelState
 import slime.core.channel.EnvelopeChannel
+import slime.core.continuity.DraftCheckpoint
+import slime.core.continuity.DraftPolicy
 import slime.core.plan.FocusContinuity
 
 /**
@@ -37,6 +40,19 @@ private object ClientState {
     var watchPlan: JsonObject? = null
     var seq: Int = 0
     fun nextId(prefix: String) = "web-$prefix-${++seq}"
+
+    /** Hub가 알려 준 현재 리스 만료 시각. 없으면 이 기기가 작업을 쥐고 있지 않다. */
+    var leaseUntil: Double? = null
+    /** 하트비트를 멈춘 상태 — 백그라운드 탭을 재현하는 데모 스위치. */
+    var heartbeatPaused: Boolean = false
+
+    /** 작성 영역의 로컬 상태. 서버 사본보다 항상 새롭다. */
+    var draftComponentId: String? = null
+    var draftPolicy: DraftPolicy = DraftPolicy.PERSISTED
+    var draftText: String? = null
+    var lastEditAt: Double = 0.0
+    var lastFlushAt: Double = 0.0
+    var lossWarned: Boolean = false
 }
 
 private lateinit var channel: EnvelopeChannel
@@ -80,13 +96,40 @@ private fun renderCurrent() {
     val previousFocus = ClientState.pendingFocus
         ?: (document.activeElement as? HTMLElement)?.getAttribute("data-component-id")
     ClientState.pendingFocus = null
+    // 쓰던 자리는 컴포넌트 단위보다 정밀하다 — 다시 그린 뒤 글자 사이로 돌려놓는다
+    val caret = (document.activeElement as? HTMLTextAreaElement)?.selectionStart
 
     app.innerHTML = HtmlRenderer.render(
         plan,
-        RenderContext(DEVICE, ClientState.grant, ClientState.confirmed, ClientState.connected),
+        RenderContext(
+            DEVICE, ClientState.grant, ClientState.confirmed, ClientState.connected,
+            draftLossImminent = ClientState.lossWarned,
+        ),
     )
+    adoptComposeField(app)
     wire(app)
     restoreFocus(app, previousFocus)
+    if (caret != null) {
+        (document.activeElement as? HTMLTextAreaElement)?.setSelectionRange(caret, caret)
+    }
+}
+
+/**
+ * 다시 그린 작성 영역에 로컬 입력을 되돌린다.
+ *
+ * 계획이 싣고 온 텍스트는 Hub에 마지막으로 저장된 사본이므로, 아직 보내지 않은
+ * 로컬 입력보다 오래되었다. 그대로 두면 다시 그릴 때마다 방금 친 글자가 사라진다.
+ */
+private fun adoptComposeField(app: HTMLElement) {
+    val field = app.querySelector(".compose-field") as? HTMLTextAreaElement
+    if (field == null) {
+        ClientState.draftComponentId = null
+        return
+    }
+    ClientState.draftComponentId = field.getAttribute("data-component-id")
+    ClientState.draftPolicy =
+        DraftPolicy.from(field.getAttribute("data-draft")) ?: DraftPolicy.PERSISTED
+    ClientState.draftText?.let { field.value = it }
 }
 
 /** 알림 면은 조작할 수 없다 — observe로 그려 이 기기가 주 기기가 아님을 드러낸다. */
@@ -127,6 +170,13 @@ private fun wire(app: HTMLElement) {
         (node as HTMLElement).addEventListener("click", {
             val actionId = node.getAttribute("data-action-id") ?: return@addEventListener
             log("행동 실행: $actionId")
+            // 보낸 글은 더 이상 초안이 아니다 — 로컬 사본도 함께 비운다
+            if (actionId == "act.send") {
+                ClientState.draftText = null
+                ClientState.lastEditAt = 0.0
+                ClientState.lastFlushAt = 0.0
+                ClientState.lossWarned = false
+            }
             send("slime.user.action", buildJsonObject { put("actionId", JsonPrimitive(actionId)) })
         })
     }
@@ -144,6 +194,51 @@ private fun wire(app: HTMLElement) {
         log("승인 전송")
         send("slime.user.override", buildJsonObject { put("action", JsonPrimitive("confirm")) })
     })
+    (app.querySelector(".compose-field") as? HTMLTextAreaElement)?.addEventListener("input", { event ->
+        ClientState.draftText = (event.target as HTMLTextAreaElement).value
+        ClientState.lastEditAt = js("Date.now()") as Double
+    })
+}
+
+/**
+ * 초안 저장과 유실 경고의 시계.
+ *
+ * 저장 시점 판단은 `core`의 [DraftCheckpoint]가 한다 — Hub와 같은 함수를 쓰므로
+ * 어느 쪽이 구현하든 판단이 갈리지 않는다.
+ */
+private fun tickDraft() {
+    val componentId = ClientState.draftComponentId ?: return
+    val now = js("Date.now()") as Double
+    val lease = ClientState.leaseUntil
+
+    val decision = DraftCheckpoint.decide(
+        now = now.toLong(),
+        lastEditAt = ClientState.lastEditAt.toLong(),
+        lastFlushAt = ClientState.lastFlushAt.toLong(),
+        leaseUntil = lease?.toLong(),
+        policy = ClientState.draftPolicy,
+    )
+    if (decision is DraftCheckpoint.Decision.Flush) {
+        ClientState.lastFlushAt = now
+        send("slime.draft.checkpoint", buildJsonObject {
+            put("componentId", JsonPrimitive(componentId))
+            put("text", JsonPrimitive(ClientState.draftText ?: ""))
+            put("reason", JsonPrimitive(decision.reason.name.lowercase()))
+        })
+        log("초안 저장 (${decision.reason.name.lowercase()})")
+    }
+
+    val warn = DraftCheckpoint.shouldWarnOfLoss(
+        now = now.toLong(),
+        leaseUntil = lease?.toLong(),
+        hasInput = !ClientState.draftText.isNullOrEmpty(),
+        policy = ClientState.draftPolicy,
+    )
+    // 경고가 바뀔 때만 다시 그린다 — 매 초 다시 그리면 쓰던 자리가 계속 흔들린다
+    if (warn != ClientState.lossWarned) {
+        ClientState.lossWarned = warn
+        renderCurrent()
+    }
 }
 
 private fun onEnvelope(envelope: Envelope) {
@@ -152,6 +247,7 @@ private fun onEnvelope(envelope: Envelope) {
         "slime.render.context" -> {
             ClientState.grant = data?.str("grant") ?: ClientState.grant
             ClientState.confirmed = data?.str("confirmed")?.toBooleanStrictOrNull() ?: false
+            ClientState.leaseUntil = data?.str("leaseUntil")?.toDoubleOrNull()
             data?.str("restoreFocus")?.let {
                 ClientState.pendingFocus = it
                 log("인계된 초점 복귀: $it")
@@ -220,6 +316,15 @@ fun main() {
         }
     })
 
+    // 리스는 하트비트로만 유지된다 — 이것이 웹에 interactive를 줄 수 있는 근거다.
+    // 탭이 배경으로 가 하트비트가 끊기면 리스가 만료되고 소유권이 회수된다.
+    window.setInterval({
+        if (!ClientState.heartbeatPaused && ClientState.connected) {
+            send("slime.continuity.heartbeat", buildJsonObject {})
+        }
+    }, 10_000)
+    window.setInterval({ tickDraft() }, 500)
+
     bindToggle("toggle-walking", "slime.context.fact", "walking")
     bindToggle("toggle-uncertain", "slime.context.fact", "uncertain")
     bindToggle("toggle-bystander", "slime.context.fact", "bystander")
@@ -230,6 +335,13 @@ fun main() {
     bindToggle("toggle-observe", "slime.user.setting", "observing")
     bindToggle("toggle-risk", "slime.user.setting", "highRisk")
     bindToggle("toggle-lock", "slime.user.setting", "layoutLock")
+    bindToggle("toggle-evalform", "slime.user.setting", "evaluationForm")
+
+    // 하트비트 중단은 채널 상태와 별개다 — 연결은 살아 있는데 탭이 잠든 상황을 만든다
+    (document.getElementById("toggle-sleep") as? HTMLInputElement)?.addEventListener("change", { event ->
+        ClientState.heartbeatPaused = (event.target as HTMLInputElement).checked
+        log("하트비트 ${if (ClientState.heartbeatPaused) "중단" else "재개"}")
+    })
 }
 
 private fun JsonObject.str(key: String): String? =
