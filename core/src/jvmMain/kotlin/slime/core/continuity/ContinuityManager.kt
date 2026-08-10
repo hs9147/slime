@@ -70,8 +70,10 @@ sealed class HandoffResult {
  * - 암묵 강탈 금지: 이전은 이 API를 통해서만 일어난다. 비보유 장치의 입력은
  *   렌더러가 grantOf()==OBSERVE로 로컬 차단하고 "가져오기"를 제시한다.
  *
- * 단계별 타임아웃(300ms)과 전체 예산(1초)은 전송 계층(gRPC 어댑터)이 강제한다 —
- * 여기서는 순서와 소유권 불변조건만 보장한다.
+ * 시간 예산은 `slime.core.channel.HandoffBudget`에 있고 전송 계층이 강제한다 —
+ * 여기서는 순서와 소유권 불변조건만 보장한다. 특정 어댑터(gRPC 등)가 아니라
+ * 전송 계약 수준에 둔 이유는 질의 회신 Q3-a에 있다: 어느 어댑터 구성이 되든
+ * 강제 지점이 같아야 ADR-6을 기다리지 않는다.
  */
 class ContinuityManager(
     private val clock: Clock,
