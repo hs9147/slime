@@ -68,6 +68,39 @@ jobs:
       - name: 종단 검증
         run: node e2e/channel.mjs
 
+  # 디바이스 측 코드에 JVM·JS 종속이 섞이면 iOS로 못 간다.
+  # Apple 타깃은 macOS 호스트가 필요하므로 여기서는 linuxX64로 먼저 잡는다 —
+  # 종속이 섞이는 사고는 플랫폼을 가리지 않으므로 대부분 여기서 걸린다.
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Kotlin/Native 이식성
+        run: ./gradlew :core:linuxX64Test
+
+  # 실제 반입 산출물(SlimeCore.framework)은 macOS에서만 나온다.
+  apple:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: iOS·watchOS 프레임워크 컴파일
+        run: |
+          ./gradlew :core:compileKotlinIosArm64 \
+                    :core:compileKotlinIosSimulatorArm64 \
+                    :core:compileKotlinWatchosArm64
+      - name: 시뮬레이터 타깃 테스트
+        run: ./gradlew :core:iosSimulatorArm64Test
+
   # 서버에서 빌드하지 않으므로(통합 계획 §5.1) 반입물은 여기서 나와야 한다.
   # 만들어지는 것만으로는 부족하다 — 저장소 밖에서 실제로 뜨는지까지 본다.
   artifact:

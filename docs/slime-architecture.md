@@ -337,7 +337,7 @@ CI 게이트: (1) 계약 스키마 하위 호환 검사, (2) 정책 골든 테�
 
 | # | 결정 사항 | 기한 | 비고 |
 |---|---|---|---|
-| ADR-1 | Hub의 클라우드 이전 시점과 멀티 Hub(폰+태블릿) 정책. **iOS 지원 시 클라우드 Hub를 1차로 승격할지 포함** — iOS는 상시 백그라운드 Hub 호스팅 불가 (`docs/platform-support-review.md` §3.2) | iOS 착수 결정 시점 | Android 단독 기간은 단일 폰 Hub 유지 |
+| ADR-1 | Hub 배치 | **방향 결정 (2026-08-10)** | **iOS가 로드맵에 포함되면서 클라우드 Hub가 1차로 승격된다.** iOS는 상시 백그라운드 Hub 호스팅이 불가하므로(`docs/platform-support-review.md` §3.2) "폰 Hub 권위" 모델이 iPhone에서 성립하지 않는다. 배치 시점·운영 주체는 여전히 미결 ([질의서](slime-open-questions.md) Q1) |
 | ADR-2 | 글래스 렌더러의 Glimmer vs 자체 최소 렌더러 | M3 말 | Android XR SDK 성숙도 재평가 |
 | ADR-3 | 스냅샷 보존 기간·용량 정책 | M2 | **초안 부분은 닫힘** — `DraftCheckpoint.MAX_RETENTION_MS`로 `min(24시간, 세션 수명)`. 일반 스냅샷(`revertToken`)은 영속 계층이 없어 미결 ([질의서](slime-open-questions.md) Q2) |
 | ADR-4 | 에이전트 trustTier별 버스 구독 범위 세분화 | M2 | ContextFact sensitivity와 교차 설계 |

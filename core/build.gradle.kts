@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+
 plugins {
     kotlin("multiplatform")
 }
@@ -12,9 +14,27 @@ kotlin {
     // Hub (Android/JVM). 렌더러·Hub 서비스가 소비한다.
     jvm()
     // 웹 로컬 정책 게이트의 이식성 실증 타깃 (플랫폼 검토 §5-4).
-    // iOS(Kotlin/Native) 타깃은 macOS 빌드 호스트가 필요해 CI 이관 시 추가한다.
     js(IR) {
         nodejs()
+    }
+
+    // Kotlin/Native 이식성 게이트.
+    //
+    // Apple 타깃은 macOS 호스트에서만 컴파일된다 — Linux CI에서는 존재하지 않는다.
+    // 그래서 어느 호스트에서나 도는 linuxX64를 함께 둔다. 디바이스 측 코드에 JVM·JS
+    // 종속이 섞이는 순간 여기서 깨지므로, macOS 러너를 기다리지 않고도 잡힌다.
+    // (실제 iOS 산출물의 검증은 아래 appleTargets가 활성화된 호스트에서 한다.)
+    linuxX64()
+
+    val appleTargets = mutableListOf<KotlinNativeTarget>()
+    if (org.gradle.internal.os.OperatingSystem.current().isMacOsX) {
+        appleTargets += iosArm64()
+        appleTargets += iosSimulatorArm64()
+        appleTargets += watchosArm64()
+    }
+    appleTargets.forEach { target ->
+        // 디바이스는 정책 테이블과 계획만 받는다 — 컴파일러는 Hub에 남는다 (아키텍처 §5.1)
+        target.binaries.framework { baseName = "SlimeCore" }
     }
 
     sourceSets {
