@@ -46,6 +46,17 @@ python3 contracts/compat.py --base origin/main                   # 계약 하위
 
 종단 검증은 Hub를 스스로 띄운다. 단위 테스트가 덮지 못하는 자리(번들·타이머·DOM 배선)만 보며, 이 셋은 함께 조용히 실패한다 — 렌더러 테스트가 모두 통과하는데 화면에는 옛 번들이 떠 있는 상황이 실제로 있었다. 로컬에 Chromium이 이미 있으면 `CHROMIUM_PATH=`로 지정한다.
 
+## 반입
+
+서버에서 빌드하지 않는다. 두 산출물을 만들어 함께 올린다.
+
+```sh
+./gradlew :renderer-web:jsBrowserDistribution :hub-dev:shadowJar
+java -Dslime.port=8080 -Dslime.webdist=<정적 파일 경로> -jar hub-dev-all.jar
+```
+
+정적 파일 경로가 틀리면 채널은 살아 있고 페이지만 404가 된다. 그 경우 시작 로그가 해석된 절대 경로와 함께 경고한다 — 조용히 넘어가면 배포한 쪽에서 원인을 찾을 방법이 없다.
+
 ## 문서
 
 | 문서 | 내용 |

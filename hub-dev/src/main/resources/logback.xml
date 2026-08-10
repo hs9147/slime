@@ -1,0 +1,15 @@
+<configuration>
+  <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{HH:mm:ss} %-5level %logger{20} — %msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <root level="INFO">
+    <appender-ref ref="STDOUT"/>
+  </root>
+
+  <!-- 요청마다 한 줄씩 찍히면 채널 트래픽에 묻혀 실제 문제가 안 보인다 -->
+  <logger name="io.netty" level="WARN"/>
+  <logger name="org.eclipse.jetty" level="WARN"/>
+</configuration>
