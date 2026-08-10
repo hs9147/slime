@@ -416,7 +416,7 @@ expiresAt(flushedAt, sessionExpiresAt) = min(flushedAt + 24h, sessionExpiresAt)
 
 ## 12. 남은 것
 
-**slime 측 미결이 없다.** 아래는 외부 입력을 기다리는 항목이며 [질의서](slime-open-questions.md)에 정리했다.
+**slime 측 미결이 없다.** 아래는 외부 입력을 기다리는 항목이며 [질의서](open-questions.md)에 정리했다.
 
 | 항목 | 성격 |
 |---|---|
