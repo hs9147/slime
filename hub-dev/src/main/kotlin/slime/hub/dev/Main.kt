@@ -2,6 +2,7 @@ package slime.hub.dev
 
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
+import io.ktor.server.application.log
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.http.content.staticFiles
 import io.ktor.server.netty.Netty
@@ -321,6 +322,7 @@ fun main() {
  * @param webDist 정적 산출물 경로. null이거나 없는 경로면 정적 서빙을 생략한다.
  */
 fun Application.slimeHub(webDist: String?) {
+    val appLog = log // routing 블록 안에서는 Application 수신자가 가려진다
     install(WebSockets)
     routing {
         webSocket("/channel") {
@@ -462,7 +464,18 @@ fun Application.slimeHub(webDist: String?) {
             }
         }
         val dist = webDist?.let(::File)
-        if (dist != null && dist.isDirectory) staticFiles("/", dist)
+        if (dist != null && dist.isDirectory) {
+            staticFiles("/", dist)
+            appLog.info("정적 산출물: ${dist.absolutePath}")
+        } else if (dist != null) {
+            // 조용히 넘어가면 배포한 사람은 빈 404만 보고 원인을 알 수 없다.
+            // 채널은 살아 있으므로 서버를 세우지는 않는다 — 렌더러만 못 받는 상태다.
+            appLog.warn(
+                "정적 산출물이 없다: ${dist.absolutePath} — " +
+                    "채널(/channel)은 동작하지만 페이지는 404다. " +
+                    "-Dslime.webdist=로 jsBrowserDistribution 산출물 경로를 지정할 것"
+            )
+        }
     }
 }
 

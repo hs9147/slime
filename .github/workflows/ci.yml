@@ -67,3 +67,40 @@ jobs:
 
       - name: 종단 검증
         run: node e2e/channel.mjs
+
+  # 서버에서 빌드하지 않으므로(통합 계획 §5.1) 반입물은 여기서 나와야 한다.
+  # 만들어지는 것만으로는 부족하다 — 저장소 밖에서 실제로 뜨는지까지 본다.
+  artifact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: 반입물 빌드
+        run: ./gradlew :renderer-web:jsBrowserDistribution :hub-dev:shadowJar
+
+      - name: 저장소 밖에서 기동 확인
+        run: |
+          mkdir -p /tmp/deploy/web
+          cp hub-dev/build/libs/hub-dev-all.jar /tmp/deploy/
+          cp -r renderer-web/build/dist/js/productionExecutable/* /tmp/deploy/web/
+          cd /tmp/deploy
+          java -Dslime.port=8090 -Dslime.webdist=web -jar hub-dev-all.jar > run.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null http://localhost:8090/index.html; then break; fi
+            sleep 1
+          done
+          curl -sf -o /dev/null http://localhost:8090/index.html
+          curl -sf -o /dev/null http://localhost:8090/renderer-web.js
+          grep -q "정적 산출물:" run.log   # 로그가 죽어 있으면 배포 시 원인을 알 수 없다
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slime-반입물
+          path: |
+            hub-dev/build/libs/hub-dev-all.jar
+            renderer-web/build/dist/js/productionExecutable/
