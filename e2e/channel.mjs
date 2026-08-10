@@ -74,7 +74,7 @@ async function run(page) {
   );
 
   await page.goto(`${BASE}/index.html`);
-  await page.waitForSelector('.ui-plan');
+  await page.waitForSelector('#app .ui-plan');
 
   // 1. 렌더 컨텍스트가 계획보다 먼저 온다 (hub-dev/README.md의 순서 보장)
   check(
@@ -84,11 +84,11 @@ async function run(page) {
   );
 
   // 2. 계획이 실제로 그려진다 — 방어선에 거부당하면 여기서 걸린다
-  check('계획 거부 없음', (await page.locator('.plan-rejected').count()) === 0);
-  check('행동이 활성 상태', await page.locator('.semantic-action').first().isEnabled());
+  check('계획 거부 없음', (await page.locator('#app .plan-rejected').count()) === 0);
+  check('행동이 활성 상태', await page.locator('#app .semantic-action').first().isEnabled());
 
   // 3. 작성 영역은 미전송 입력의 운명을 밝힌다
-  const note = await page.textContent('.draft-note');
+  const note = await page.textContent('#app .draft-note');
   check(
     '보관 상한이 문구에 있다',
     /\d+시간까지 임시 저장됩니다/.test(note),
@@ -96,23 +96,28 @@ async function run(page) {
   );
 
   // 4. 입력이 멈추면 체크포인트가 나간다 (IDLE_DEBOUNCE_MS = 2초)
-  await page.fill('.compose-field', '내일 아침에 이어서 쓰겠습니다');
+  await page.fill('#app .compose-field', '내일 아침에 이어서 쓰겠습니다');
   await page.waitForTimeout(3_000);
   const checkpoints = sent.filter((s) => s.includes('slime.draft.checkpoint'));
   check('입력 정지 후 체크포인트 송신', checkpoints.length >= 1, `${checkpoints.length}건`);
 
   // 5. 다시 계획해도 로컬 입력이 남는다 — 서버 사본은 로컬보다 오래됐다
   await page.locator('#toggle-walking').check();
-  await page.waitForSelector('[data-density="summary"]');
+  // 워치 면은 언제나 summary라 면을 좁히지 않으면 이 기다림이 즉시 끝난다 —
+  // 웹 면이 다시 그려지기 전에 아래 검사가 돌아 CI에서만 깨졌다.
+  await page.waitForSelector('#app [data-density="summary"]');
   check(
     '재계획 후에도 작성 영역이 남는다',
-    (await page.locator('.compose-field').count()) === 1,
+    (await page.locator('#app .compose-field').count()) === 1,
   );
   check(
     '재계획 후에도 입력이 남는다',
-    (await page.inputValue('.compose-field')) === '내일 아침에 이어서 쓰겠습니다',
+    (await page.inputValue('#app .compose-field')) === '내일 아침에 이어서 쓰겠습니다',
   );
-  check('변경 이유가 표시된다', (await page.textContent('.explanation')).includes('걷는 중'));
+  check(
+    '변경 이유가 표시된다',
+    (await page.textContent('#app .explanation')).includes('걷는 중'),
+  );
   await page.locator('#toggle-walking').uncheck();
   await page.waitForTimeout(500);
 
@@ -135,14 +140,14 @@ async function run(page) {
   await page.waitForTimeout(500);
   check(
     '미보관 표면임을 상시 표시',
-    (await page.textContent('.draft-note')).includes('임시 저장되지 않습니다'),
+    (await page.textContent('#app .draft-note')).includes('임시 저장되지 않습니다'),
   );
-  await page.fill('.compose-field', '평가 초안');
-  check('경고는 아직 없다', (await page.locator('.draft-loss-warning').count()) === 0);
+  await page.fill('#app .compose-field', '평가 초안');
+  check('경고는 아직 없다', (await page.locator('#app .draft-loss-warning').count()) === 0);
 
   await page.locator('#toggle-sleep').check(); // 배경 탭 재현
   const warnedAt = Date.now();
-  await page.waitForSelector('.draft-loss-warning', { timeout: LEASE_MS });
+  await page.waitForSelector('#app .draft-loss-warning', { timeout: LEASE_MS });
   const elapsed = (Date.now() - warnedAt) / 1000;
   check(
     `만료 60초 전에 경고 (${elapsed.toFixed(0)}초 뒤 등장)`,
@@ -150,9 +155,9 @@ async function run(page) {
   );
   check(
     '경고가 사전 행동을 요구한다',
-    (await page.textContent('.draft-loss-warning')).includes('지금 제출하거나'),
+    (await page.textContent('#app .draft-loss-warning')).includes('지금 제출하거나'),
   );
-  check('경고 중에도 입력은 남아 있다', (await page.inputValue('.compose-field')) === '평가 초안');
+  check('경고 중에도 입력은 남아 있다', (await page.inputValue('#app .compose-field')) === '평가 초안');
 }
 
 const hub = startHub();
