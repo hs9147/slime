@@ -35,11 +35,14 @@
 ## 검증
 
 ```sh
-python3 contracts/validate.py                                    # 계약
+python3 contracts/validate.py                                    # 계약 형식·예제
+python3 contracts/compat.py --base origin/main                   # 계약 하위 호환
 ./gradlew :core:jvmTest :core:jsNodeTest \
           :renderer-web:jsNodeTest :hub-dev:test                 # 단위·통합
 (cd e2e && npm ci) && node e2e/channel.mjs                       # 브라우저 종단
 ```
+
+`compat.py`는 두 방향을 나눠 본다 — **위반**은 기존 문서가 새 스키마로 거부되는 경우(minor로 낼 수 없다), **주의**는 닫힌 객체에 필드를 더해 소비자를 먼저 올려야 하는 경우다. 자기 Hub를 도는 소비자가 있으면 후자가 배포 순서를 만든다.
 
 종단 검증은 Hub를 스스로 띄운다. 단위 테스트가 덮지 못하는 자리(번들·타이머·DOM 배선)만 보며, 이 셋은 함께 조용히 실패한다 — 렌더러 테스트가 모두 통과하는데 화면에는 옛 번들이 떠 있는 상황이 실제로 있었다. 로컬에 Chromium이 이미 있으면 `CHROMIUM_PATH=`로 지정한다.
 
@@ -52,3 +55,4 @@ python3 contracts/validate.py                                    # 계약
 | [플랫폼 지원 검토](docs/platform-support-review.md) | 웹·iOS 타당성 |
 | [society 요청서](docs/society-ui-requirements.md) · [회신](docs/slime-response-to-society.md) | 소비자와의 계약 왕복 |
 | [생태계 내 위치](docs/ecosystem-position.md) | 바깥에서 확정된 것 중 slime에 해당하는 것 |
+| [질의서](docs/slime-open-questions.md) | slime 안에서 결정할 수 없는 것 — 무엇이 있으면 되고, 없는 동안 어떻게 두는지 |

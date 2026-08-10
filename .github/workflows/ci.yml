@@ -11,6 +11,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 하위 호환 검사가 기준선 커밋을 읽어야 한다
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -24,6 +27,11 @@ jobs:
         run: |
           pip install jsonschema referencing
           python3 contracts/validate.py
+
+      - name: 계약 하위 호환 검사
+        run: |
+          python3 contracts/compat.py --self-test
+          python3 contracts/compat.py --base "origin/${{ github.base_ref || 'main' }}"
 
       - name: 테스트
         run: ./gradlew :core:jvmTest :core:jsNodeTest :renderer-web:jsNodeTest :hub-dev:test
