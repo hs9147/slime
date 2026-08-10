@@ -77,6 +77,14 @@ CI의 `artifact` job이 매 변경마다 이 절차를 그대로 밟는다 — �
 
 캐시 통과가 아니라 `--rerun-tasks`로 강제 재실행한 수다.
 
-**검증하지 못한 것을 명시한다.** Kotlin/Native 타깃(`linuxX64`·Apple)은 **이 환경에서 컴파일하지 못했다** — 툴체인 배포처(`download.jetbrains.com`)가 네트워크 정책에 막혀 있다. 타깃 선언과 CI job(`native`·`apple`)은 넣었으나 **다음 CI 실행 전까지 통과 여부는 확인되지 않았다.** 기존 JVM·JS 검증은 타깃 추가 후에도 그대로 통과함을 확인했다.
+**Kotlin/Native는 CI에서 검증했다.** 구현 환경에서는 툴체인 배포처(`download.jetbrains.com`)가 네트워크 정책에 막혀 컴파일하지 못했고, CI가 대신 확인했다.
+
+| CI job | 결과 |
+|---|---|
+| `native` (ubuntu, `linuxX64Test`) | 통과 — 디바이스 측 코드에 JVM·JS 종속이 없다 |
+| `apple` (macos, iOS·watchOS 프레임워크 + 시뮬레이터 테스트) | **통과 — iOS 컴파일이 실증됐다** |
+| `artifact` (반입물 빌드 + 저장소 밖 기동) | 통과 |
+
+`apple` job의 통과가 플랫폼 검토 §2의 예측("디바이스 측에 필요한 코드는 이미 100% 순수 Kotlin")을 실측으로 바꾼다.
 
 Gradle·Kotlin 빌드라 다른 저장소(Node·pnpm)와 준비물이 다르다 — [통합 계획 §5.1](https://github.com/hs9147/chofam/blob/main/docs/implementation-plan-build.md)의 **"서버에서 빌드하지 않는다"**가 이 저장소에 걸린다. 브라우저 종단 검증만 Node(Playwright)를 쓰며, 이는 개발·CI 전용이라 반입물에는 포함되지 않는다.
