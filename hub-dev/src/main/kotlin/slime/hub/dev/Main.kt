@@ -62,11 +62,17 @@ private val policy = PolicyCompiler.compile(
 private val planner = VariantPlanner(PolicyEngine())
 private val fusion = AgentFusion()
 
+/**
+ * 데모 리스 길이. 손으로 볼 때는 T-60초 경고까지 기다릴 수 있어야 하므로 길게 두고,
+ * 종단 검증에서는 `-Dslime.lease=`로 줄여 같은 전이를 초 단위로 관찰한다.
+ * (프로덕션 기본값은 `ContinuityManager`의 30초이고 하트비트로 갱신된다.)
+ */
+private val demoLease: Long =
+    System.getProperty("slime.lease")?.toLongOrNull() ?: 180_000
+
 /** 연결 하나의 데모 상태. 프로덕션에서는 Context Graph·User Settings가 대신한다. */
 private class Session {
-    // 데모 리스는 T-60초 경고를 눈으로 볼 수 있어야 하므로 길게 잡는다.
-    // 프로덕션 기본값은 30초이고, 렌더러가 10초마다 하트비트로 갱신한다.
-    val continuity = ContinuityManager(Clock { System.currentTimeMillis() }, leaseMillis = 180_000)
+    val continuity = ContinuityManager(Clock { System.currentTimeMillis() }, leaseMillis = demoLease)
     var walking = false
     /** 센서 판단이 불확실한 상황 — 신뢰도를 임계 아래로 낮춘다. */
     var uncertain = false

@@ -312,6 +312,17 @@ slime/
 
 CI 게이트: (1) 계약 스키마 하위 호환 검사, (2) 정책 골든 테스트(입력→판정 스냅샷), (3) 접근성 의미 트리 회귀 테스트, (4) 핸드오프 E2E 1초 예산 테스트.
 
+현재 상태 (`.github/workflows/ci.yml`):
+
+| 게이트 | 상태 |
+|---|---|
+| (1) 계약 하위 호환 | `contracts/compat.py` — 기준선 ref와 구조 비교. 검사기 자체 검증 포함 |
+| (2) 정책 골든 | `PolicyGoldenTest` |
+| (3) 접근성 의미 회귀 | **부분** — `PlanGuard`가 이름 없는 행동을 거부하고 `HtmlRendererTest`가 aria 산출을 고정하지만, 의미 트리 스냅샷 비교는 없다 |
+| (4) 핸드오프 1초 예산 | **없음** — 단계별 타임아웃은 전송 계층의 책임이고 그 계층이 아직 없다 ([질의서](slime-open-questions.md) Q3) |
+
+브라우저 종단 검증(`e2e/channel.mjs`)이 별도 job으로 돈다 — 번들·타이머·DOM 배선은 단위 테스트가 덮지 못하고 함께 조용히 실패한다.
+
 ## 9. 첫 3개월 구현 계획 (2026-08 ~ 2026-10)
 
 **M3 데모 시나리오(성공 기준):** 워치에서 메시지 알림 확인(Glance Capsule) → "답장" 선택 → 폴더블로 핸드오프(1초 내) → 작성·전송 → 걷기 감지 시 폴더블 UI가 요약 모드로 전환되며 Explain & Undo 칩 표시 → Undo로 복귀.
@@ -328,8 +339,8 @@ CI 게이트: (1) 계약 스키마 하위 호환 검사, (2) 정책 골든 테�
 |---|---|---|---|
 | ADR-1 | Hub의 클라우드 이전 시점과 멀티 Hub(폰+태블릿) 정책. **iOS 지원 시 클라우드 Hub를 1차로 승격할지 포함** — iOS는 상시 백그라운드 Hub 호스팅 불가 (`docs/platform-support-review.md` §3.2) | iOS 착수 결정 시점 | Android 단독 기간은 단일 폰 Hub 유지 |
 | ADR-2 | 글래스 렌더러의 Glimmer vs 자체 최소 렌더러 | M3 말 | Android XR SDK 성숙도 재평가 |
-| ADR-3 | 스냅샷 보존 기간·용량 정책 | M2 | 저장 공간 vs 복귀 가능성 |
+| ADR-3 | 스냅샷 보존 기간·용량 정책 | M2 | **초안 부분은 닫힘** — `DraftCheckpoint.MAX_RETENTION_MS`로 `min(24시간, 세션 수명)`. 일반 스냅샷(`revertToken`)은 영속 계층이 없어 미결 ([질의서](slime-open-questions.md) Q2) |
 | ADR-4 | 에이전트 trustTier별 버스 구독 범위 세분화 | M2 | ContextFact sensitivity와 교차 설계 |
 | ADR-5 | 오버라이드율·과차단율의 목표 임계값 | 파일럿 후 | 검토 의견 §3 — 측정 후 설정 |
 | ADR-6 | 디바이스↔Hub 전송: WebSocket 단일화 vs 플랫폼별 어댑터 유지 | Android 렌더러 착수 전 | 공통 기반(`EnvelopeChannel` + `EnvelopeCodec`)은 구현 완료 — 두 선택지가 공유하므로 결정을 미뤄도 상위 코드는 불변. 웹은 WebSocket 어댑터로 동작 중 |
-| ADR-7 | 웹 표면의 역할 제한: observe 전용 vs interactive 허용(웹의 리스 보유 여부) | 웹 렌더러 착수 전 | 브라우저 백그라운드 탭은 하트비트 유지 불가 |
+| ~~ADR-7~~ | ~~웹 표면의 역할 제한~~ | **닫힘 (2026-08-04)** | **interactive를 허용한다.** 백그라운드 탭 문제는 리스 설계가 이미 다루는 상황이었다 — 하트비트가 끊기면 소유권이 회수되고, 회수 전에 초안이 체크포인트된다. 근거는 [회신 §1](slime-response-to-society.md), 검증은 `e2e/channel.mjs` |

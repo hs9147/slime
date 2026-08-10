@@ -1,1 +1,58 @@
 # slime
+
+상황에 따라 형태가 바뀌는 UI를 **에이전트가 제안하고, 정책이 승인하고, 기기가 검증해서** 그리는 런타임.
+
+에이전트는 화면을 그리지 않는다. 무엇을 보여주고 싶은지 **의도**를 제안하면, Hub가 상황(걷는 중·주변인·소음·주의 여력)을 반영해 계획을 세우고, 정책 게이트가 판정하고, 기기가 마지막으로 검증한 뒤 렌더링한다. 이 순서가 깨지지 않는 것이 이 저장소의 전부다.
+
+## 모듈
+
+| 모듈 | 하는 일 |
+|---|---|
+| `contracts/` | JSON Schema 계약. 제안·계획·맥락·연속성 토큰의 형식이 여기서 정해진다 |
+| `core/` | 정책 엔진, Variant Planner, Agent Fusion, 연속성 관리, **PlanGuard**. Kotlin Multiplatform |
+| `renderer-web/` | 웹 렌더러 (Kotlin/JS). 계획을 그리기만 하고 세우지 않는다 |
+| `hub-dev/` | 개발용 Hub 하네스 (Ktor). 프로덕션 Hub의 대역 |
+| `e2e/` | 브라우저에서 실제 채널을 구동하는 종단 검증 |
+
+## 지켜지는 것
+
+- **정책 판정 없는 계획은 그려지지 않는다.** `PlanGuard`가 렌더러 쪽에서 다시 검사하므로, Hub를 누가 돌리든 우회할 수 없다.
+- **복귀 토큰 없는 자동 변경은 금지.** 이유(`explanation`)와 되돌릴 자리(`revertToken`)가 없으면 거부된다.
+- **가린 내용은 보내지 않는다.** `PrivacyVeil`이 내용을 싣고 오면 그것은 가림이 아니라 이미 도착한 것이다.
+- **센싱을 근거로 삼았으면 밝힌다.** 밝히지 않은 계획은 거부된다.
+- **에이전트 추정에는 신뢰 표기가 따라온다.** 확정 사실은 `factual`로 선언한다.
+- **미전송 입력의 운명을 밝힌다.** 작성 영역은 초안을 보관하는지 아닌지를 선언해야 한다.
+
+## 실행
+
+```sh
+./gradlew :renderer-web:jsBrowserDistribution   # 웹 산출물
+./gradlew :hub-dev:run                          # http://localhost:8080
+```
+
+왼쪽 토글로 맥락을 흔들어 계획이 어떻게 바뀌는지 볼 수 있다. `-Dslime.port=`·`-Dslime.lease=`로 포트와 리스 길이를 바꾼다.
+
+## 검증
+
+```sh
+python3 contracts/validate.py                                    # 계약 형식·예제
+python3 contracts/compat.py --base origin/main                   # 계약 하위 호환
+./gradlew :core:jvmTest :core:jsNodeTest \
+          :renderer-web:jsNodeTest :hub-dev:test                 # 단위·통합
+(cd e2e && npm ci) && node e2e/channel.mjs                       # 브라우저 종단
+```
+
+`compat.py`는 두 방향을 나눠 본다 — **위반**은 기존 문서가 새 스키마로 거부되는 경우(minor로 낼 수 없다), **주의**는 닫힌 객체에 필드를 더해 소비자를 먼저 올려야 하는 경우다. 자기 Hub를 도는 소비자가 있으면 후자가 배포 순서를 만든다.
+
+종단 검증은 Hub를 스스로 띄운다. 단위 테스트가 덮지 못하는 자리(번들·타이머·DOM 배선)만 보며, 이 셋은 함께 조용히 실패한다 — 렌더러 테스트가 모두 통과하는데 화면에는 옛 번들이 떠 있는 상황이 실제로 있었다. 로컬에 Chromium이 이미 있으면 `CHROMIUM_PATH=`로 지정한다.
+
+## 문서
+
+| 문서 | 내용 |
+|---|---|
+| [아키텍처](docs/slime-architecture.md) | Hub 배치, 전송 추상화, ADR |
+| [UI 가이드라인](docs/slime-ui-guidelines.md) | 화면이 지켜야 할 약속과 구현 대응표 |
+| [플랫폼 지원 검토](docs/platform-support-review.md) | 웹·iOS 타당성 |
+| [society 요청서](docs/society-ui-requirements.md) · [회신](docs/slime-response-to-society.md) | 소비자와의 계약 왕복 |
+| [생태계 내 위치](docs/ecosystem-position.md) | 바깥에서 확정된 것 중 slime에 해당하는 것 |
+| [질의서](docs/slime-open-questions.md) | slime 안에서 결정할 수 없는 것 — 무엇이 있으면 되고, 없는 동안 어떻게 두는지 |
