@@ -1,0 +1,176 @@
+/**
+ * 종단 검증 — 브라우저가 실제 채널로 Hub에 붙는 것을 확인한다.
+ *
+ * 단위 테스트가 덮지 못하는 자리만 본다: 번들·타이머·DOM 배선. 이 셋은 함께
+ * 조용히 실패한다 — 렌더러 테스트가 모두 통과하는데도 화면에는 옛 번들이 떠 있는
+ * 상황이 실제로 있었다. Hub 프로토콜 자체는 `ChannelProtocolTest`가 본다.
+ *
+ * 실행: node e2e/channel.mjs   (저장소 루트 기준. Hub는 이 스크립트가 띄운다)
+ */
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright';
+
+const PORT = Number(process.env.SLIME_PORT ?? 8099);
+const BASE = `http://localhost:${PORT}`;
+// 리스를 줄여 T-60초 경고 전이를 초 단위로 본다. 60초보다 커야 "경고 없음 → 경고"가 생긴다.
+const LEASE_MS = 70_000;
+
+const failures = [];
+let checks = 0;
+
+function check(name, condition, detail = '') {
+  checks += 1;
+  if (condition) {
+    console.log(`ok   ${name}`);
+  } else {
+    failures.push(`${name}${detail ? ` — ${detail}` : ''}`);
+    console.log(`FAIL ${name}${detail ? ` — ${detail}` : ''}`);
+  }
+}
+
+async function waitForServer(url, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return;
+    } catch {
+      // 아직 안 떴다
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`Hub가 ${timeoutMs}ms 안에 뜨지 않았다: ${url}`);
+}
+
+function startHub() {
+  const hub = spawn(
+    './gradlew',
+    [
+      ':hub-dev:run',
+      '-q',
+      '--console=plain',
+      `-Dslime.port=${PORT}`,
+      `-Dslime.lease=${LEASE_MS}`,
+    ],
+    { stdio: ['ignore', 'inherit', 'inherit'] },
+  );
+  hub.on('exit', (code) => {
+    if (code !== null && code !== 0 && !hub.killed) {
+      console.error(`Hub가 코드 ${code}로 종료됐다`);
+    }
+  });
+  return hub;
+}
+
+async function run(page) {
+  const sent = [];
+  page.on('websocket', (ws) => ws.on('framesent', (f) => sent.push(f.payload)));
+  const received = [];
+  page.on('websocket', (ws) =>
+    ws.on('framereceived', (f) => {
+      const type = JSON.parse(f.payload).type;
+      received.push(type);
+    }),
+  );
+
+  await page.goto(`${BASE}/index.html`);
+  await page.waitForSelector('.ui-plan');
+
+  // 1. 렌더 컨텍스트가 계획보다 먼저 온다 (hub-dev/README.md의 순서 보장)
+  check(
+    '렌더 컨텍스트가 계획보다 먼저 도착',
+    received.indexOf('slime.render.context') < received.indexOf('slime.ui-plan'),
+    received.slice(0, 5).join(' → '),
+  );
+
+  // 2. 계획이 실제로 그려진다 — 방어선에 거부당하면 여기서 걸린다
+  check('계획 거부 없음', (await page.locator('.plan-rejected').count()) === 0);
+  check('행동이 활성 상태', await page.locator('.semantic-action').first().isEnabled());
+
+  // 3. 작성 영역은 미전송 입력의 운명을 밝힌다
+  const note = await page.textContent('.draft-note');
+  check(
+    '보관 상한이 문구에 있다',
+    /\d+시간까지 임시 저장됩니다/.test(note),
+    note,
+  );
+
+  // 4. 입력이 멈추면 체크포인트가 나간다 (IDLE_DEBOUNCE_MS = 2초)
+  await page.fill('.compose-field', '내일 아침에 이어서 쓰겠습니다');
+  await page.waitForTimeout(3_000);
+  const checkpoints = sent.filter((s) => s.includes('slime.draft.checkpoint'));
+  check('입력 정지 후 체크포인트 송신', checkpoints.length >= 1, `${checkpoints.length}건`);
+
+  // 5. 다시 계획해도 로컬 입력이 남는다 — 서버 사본은 로컬보다 오래됐다
+  await page.locator('#toggle-walking').check();
+  await page.waitForSelector('[data-density="summary"]');
+  check(
+    '재계획 후에도 작성 영역이 남는다',
+    (await page.locator('.compose-field').count()) === 1,
+  );
+  check(
+    '재계획 후에도 입력이 남는다',
+    (await page.inputValue('.compose-field')) === '내일 아침에 이어서 쓰겠습니다',
+  );
+  check('변경 이유가 표시된다', (await page.textContent('.explanation')).includes('걷는 중'));
+  await page.locator('#toggle-walking').uncheck();
+  await page.waitForTimeout(500);
+
+  // 6. 다른 기기가 가져가면 조작이 막히고 되찾을 길이 제시된다.
+  //    알림 면에는 행동을 아예 싣지 않는다 — 누를 수 없는 버튼은 소음이다.
+  await page.locator('#toggle-observe').check();
+  await page.waitForSelector('#app .observe-notice');
+  check('관찰 상태에는 행동이 없다', (await page.locator('#app .semantic-action').count()) === 0);
+  check(
+    '관찰 상태에서 작성 불가',
+    await page.locator('#app .compose-field').first().isDisabled(),
+  );
+  check('가져오기 제시', (await page.locator('#app [data-takeover]').count()) > 0);
+  await page.locator('#app [data-takeover]').first().click();
+  await page.waitForSelector('#app .semantic-action');
+  check('되찾으면 다시 조작 가능', await page.locator('#app .semantic-action').first().isEnabled());
+
+  // 7. 보관하지 않는 표면: 하트비트가 끊기면 만료 전에 알린다
+  await page.locator('#toggle-evalform').check();
+  await page.waitForTimeout(500);
+  check(
+    '미보관 표면임을 상시 표시',
+    (await page.textContent('.draft-note')).includes('임시 저장되지 않습니다'),
+  );
+  await page.fill('.compose-field', '평가 초안');
+  check('경고는 아직 없다', (await page.locator('.draft-loss-warning').count()) === 0);
+
+  await page.locator('#toggle-sleep').check(); // 배경 탭 재현
+  const warnedAt = Date.now();
+  await page.waitForSelector('.draft-loss-warning', { timeout: LEASE_MS });
+  const elapsed = (Date.now() - warnedAt) / 1000;
+  check(
+    `만료 60초 전에 경고 (${elapsed.toFixed(0)}초 뒤 등장)`,
+    elapsed < LEASE_MS / 1000,
+  );
+  check(
+    '경고가 사전 행동을 요구한다',
+    (await page.textContent('.draft-loss-warning')).includes('지금 제출하거나'),
+  );
+  check('경고 중에도 입력은 남아 있다', (await page.inputValue('.compose-field')) === '평가 초안');
+}
+
+const hub = startHub();
+let browser;
+try {
+  await waitForServer(`${BASE}/index.html`, 120_000);
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+  const page = await browser.newPage();
+  page.on('pageerror', (e) => failures.push(`페이지 예외: ${e}`));
+  await run(page);
+} finally {
+  await browser?.close();
+  hub.kill('SIGTERM');
+}
+
+console.log(`\n${checks - failures.length}/${checks} 통과`);
+if (failures.length > 0) {
+  console.error('\n실패:');
+  failures.forEach((f) => console.error(`  - ${f}`));
+  process.exit(1);
+}

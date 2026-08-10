@@ -5,3 +5,4 @@ build/
 .kotlin/
 __pycache__/
 kotlin-js-store/
+node_modules/

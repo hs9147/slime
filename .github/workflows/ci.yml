@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # 계약·정책·계획·렌더링. 브라우저 없이 도는 것 전부.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 계약 검증
+        run: |
+          pip install jsonschema referencing
+          python3 contracts/validate.py
+
+      - name: 테스트
+        run: ./gradlew :core:jvmTest :core:jsNodeTest :renderer-web:jsNodeTest :hub-dev:test
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-reports
+          path: '**/build/reports/tests/**'
+
+  # 번들·타이머·DOM 배선은 단위 테스트가 덮지 못한다 — 함께 조용히 실패하는 자리다.
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 웹 산출물 빌드
+        run: ./gradlew :renderer-web:jsBrowserDistribution
+
+      - name: 브라우저 준비
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: 종단 검증
+        run: node e2e/channel.mjs
