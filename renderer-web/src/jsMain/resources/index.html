@@ -4,99 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SLIME 웹 렌더러 데모</title>
+<link rel="stylesheet" href="slime-renderer.css">
 <style>
-  :root { color-scheme: light; }
-  body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #1c1e21; }
-  header { background: #1c2b3a; color: #fff; padding: 14px 20px; }
-  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
-  header p { margin: 4px 0 0; font-size: 12px; opacity: .75; }
+  /* 데모 하네스 자체의 껍데기만 남긴다. 컴포넌트 스타일은 slime-renderer.css가 갖는다 —
+     소비자가 그 파일만 가져가면 계획이 정한 등급이 그대로 지켜진다. */
+  body { font-family: system-ui, sans-serif; margin: 0;
+         background: var(--slime-surface); color: var(--slime-fg); }
+  header { background: #12222f; color: #fff; padding: 14px 20px; }
+  header h1 { font-size: 1rem; margin: 0; font-weight: 600; }
+  header p { margin: 4px 0 0; font-size: 0.8rem; color: #c7d2dc; }
   .layout { display: flex; gap: 16px; padding: 16px 20px; align-items: flex-start; }
-  .panel { background: #fff; border: 1px solid #dcdfe4; border-radius: 10px; padding: 14px; }
+  .panel { background: var(--slime-bg); border: 1px solid var(--slime-border);
+           border-radius: 10px; padding: 14px; }
   #controls { width: 220px; flex: none; }
-  #controls label { display: flex; gap: 8px; align-items: center; font-size: 13px; padding: 6px 0; }
-  #stage { flex: 1; min-height: 320px; }
+  #controls label { display: flex; gap: 8px; align-items: center;
+                    font-size: 0.85rem; min-height: 32px; }
+  #stage { flex: 1; min-width: 0; }
   #side { width: 260px; flex: none; }
-  #side h2, #controls h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em;
-    color: #5b6472; margin: 0 0 8px; }
-  #log { list-style: none; margin: 0; padding: 0; font-size: 12px; }
-  #log li { padding: 5px 0; border-bottom: 1px solid #eef0f3; }
+  #side h2, #controls h2, #stage h2 { font-size: 0.75rem; text-transform: uppercase;
+    letter-spacing: .04em; color: var(--slime-fg-muted); margin: 0 0 8px; }
+  #log { list-style: none; margin: 0; padding: 0; font-size: 0.75rem; }
+  #log li { padding: 5px 0; border-bottom: 1px solid var(--slime-border); }
+  .watch-heading { margin-top: 18px !important; border-top: 1px solid var(--slime-border);
+                   padding-top: 14px; }
+  .watch-frame { max-width: 240px; border: 2px solid var(--slime-border);
+                 border-radius: 18px; padding: 10px; background: var(--slime-surface); }
+  #conn { padding: 2px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 600; }
+  .conn-open { background: #1d6b43; color: #fff; }
+  .conn-connecting { background: #8a6414; color: #fff; }
+  .conn-closed { background: #8a2f28; color: #fff; }
 
-  .ui-plan section { border: 1px solid #e2e5ea; border-radius: 8px; padding: 12px 14px; margin: 0 0 10px; }
-  .ui-plan h3 { margin: 0 0 4px; font-size: 15px; }
-  .density-note { margin: 0; font-size: 12px; color: #5b6472; }
-  .pattern-list { background: #fafbfc; }
-  .pattern-detail { background: #fff; border-left: 4px solid #3b82c4; }
-  .pattern-glancecapsule { background: #eef4fb; }
-  .semantic-action { margin: 4px 8px 4px 0; padding: 8px 16px; border-radius: 8px;
-    border: 1px solid #2f6fa7; background: #3b82c4; color: #fff; font-size: 13px; cursor: pointer; }
-  .semantic-action[disabled] { background: #c6cdd6; border-color: #b2bac4; cursor: not-allowed; }
-  .semantic-action[data-risk="high"] { background: #b3423a; border-color: #93332d; }
-  /* 입력 정밀도가 깎인 상황 — 목표를 키운다. 등급은 계획이, 치수는 표면이 정한다 */
-  .semantic-action[data-target="large"] { min-height: 48px; padding: 12px 24px; font-size: 15px; }
-
-  .modality-notice { display: inline-block; margin: 0 0 10px; padding: 3px 10px; font-size: 11px;
-    background: #e8f3ec; border: 1px solid #a9cdb8; border-radius: 999px; color: #2f5d43; }
-  .sensing-disclosure { display: inline-block; margin: 0 0 10px; padding: 3px 10px; font-size: 11px;
-    background: #f3eefb; border: 1px solid #cfc0e8; border-radius: 999px; color: #4b3a6b; }
-  .handoff-notice { margin: 0 0 10px; padding: 6px 10px; font-size: 12px; color: #45505e;
-    background: #fff8e6; border: 1px dashed #e6d9a8; border-radius: 8px; }
-  .agent-trust { margin: 0 0 6px; font-size: 11px; color: #5b6472; }
-  .content-line { margin: 2px 0; font-size: 13px; }
-  .progressive-reveal { border: 1px solid #e2e5ea; border-radius: 8px; padding: 8px 12px;
-    margin: 0 0 10px; background: #fafbfc; font-size: 13px; }
-  .progressive-reveal summary { cursor: pointer; color: #2f6fa7; font-size: 12px; }
-  .reveal-line { margin: 6px 0 0; }
-  .pattern-privacyveil { background: repeating-linear-gradient(45deg, #f7f8fa, #f7f8fa 8px, #eef1f5 8px, #eef1f5 16px);
-    border-left: 4px solid #7a6ea8; }
-  .veil-note { margin: 0 0 6px; font-size: 12px; color: #5b6472; }
-  .veil-mask { margin: 0; font-size: 20px; letter-spacing: 4px; color: #9aa3ad; }
-  .confidence-badge { display: inline-block; margin: 0 0 10px; padding: 3px 10px; font-size: 11px;
-    background: #eef1f5; border: 1px dashed #9aa3ad; border-radius: 999px; color: #45505e; }
-  .explain-undo-chip { display: inline-flex; gap: 10px; align-items: center; margin-top: 10px;
-    background: #fff8e6; border: 1px solid #e6d9a8; border-radius: 999px; padding: 6px 12px; font-size: 12px; }
-  .explain-undo-chip .undo { border: none; background: none; color: #2f6fa7; cursor: pointer;
-    font-size: 12px; text-decoration: underline; }
-  .explain-undo-chip .undo[disabled] { color: #9aa3ad; cursor: not-allowed; }
-
-  .compose-area textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px;
-    padding: 8px 10px; border: 1px solid #c6cdd6; border-radius: 6px; resize: vertical; }
-  .compose-area textarea[disabled] { background: #f4f5f7; color: #767f8b; }
-  .draft-note { margin: 6px 0 0; font-size: 11px; color: #5b6472; }
-  .draft-loss-warning { background: #fdecec; border: 1px solid #e5b5b1; border-radius: 8px;
-    padding: 10px 12px; margin-bottom: 10px; font-size: 13px; color: #93332d; font-weight: 600; }
-
-  .confirm-banner { display: flex; gap: 10px; align-items: center; background: #fdecec;
-    border: 1px solid #e5b5b1; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; }
-  .confirm-banner button { padding: 5px 12px; border-radius: 6px; border: 1px solid #93332d;
-    background: #b3423a; color: #fff; cursor: pointer; font-size: 12px; }
-  .confirm-banner .confirm-dismiss { background: #fff; color: #93332d; }
-
-  .observe-notice { display: flex; gap: 10px; align-items: center; background: #eef1f5;
-    border: 1px dashed #b2bac4; border-radius: 8px; padding: 9px 12px; margin-bottom: 10px;
-    font-size: 12px; color: #45505e; }
-  .observe-notice .takeover { padding: 5px 12px; border-radius: 6px; border: 1px solid #2f6fa7;
-    background: #fff; color: #2f6fa7; cursor: pointer; font-size: 12px; }
-
-  .blocked-notice { background: #eef1f5; border: 1px dashed #b2bac4; border-radius: 8px;
-    padding: 9px 12px; margin-bottom: 10px; font-size: 12px; color: #45505e; }
-
-  .plan-rejected { background: #fdecec; border: 1px solid #e5b5b1; border-radius: 8px;
-    padding: 12px 14px; font-size: 13px; }
-  .plan-rejected p { margin: 6px 0 0; }
-  .plan-rejected-detail { margin-top: 8px; font-size: 12px; color: #5b6472; }
-  .plan-rejected-detail summary { cursor: pointer; }
-  .plan-rejected-detail ul { margin: 6px 0 0; padding-left: 18px; }
-
-  #stage h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em;
-    color: #5b6472; margin: 0 0 8px; }
-  .watch-heading { margin-top: 18px !important; border-top: 1px solid #eef0f3; padding-top: 14px; }
-  .watch-frame { max-width: 240px; border: 2px solid #cdd3da; border-radius: 18px; padding: 10px; background: #fafbfc; }
-  .watch-frame .ui-plan section { padding: 8px 10px; }
-  .watch-frame h3 { font-size: 13px; }
-  #conn { padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
-  .conn-open { background: #2f7a4d; color: #fff; }
-  .conn-connecting { background: #b8862b; color: #fff; }
-  .conn-closed { background: #93332d; color: #fff; }
+  /* 좁은 화면에서는 세로로 쌓는다. 고정폭 세 칸을 그대로 두면 실제 화면 자리가
+     122px까지 줄어 아무것도 못 한다 — 실측으로 확인한 값이다. */
+  @media (max-width: 820px) {
+    .layout { flex-direction: column; padding: 12px; }
+    #controls, #side, #stage { width: auto; align-self: stretch; }
+  }
 </style>
 </head>
 <body>
@@ -119,6 +62,8 @@
     <label><input type="checkbox" id="toggle-lock"> 레이아웃 고정 (접근성)</label>
     <label><input type="checkbox" id="toggle-evalform"> 평가 양식 (초안 미저장)</label>
     <label><input type="checkbox" id="toggle-sleep"> 탭 잠듦 (하트비트 중단)</label>
+    <h2 style="margin-top:14px">사용자 설정</h2>
+    <label><input type="checkbox" id="toggle-bigtargets"> 항상 큰 버튼</label>
   </div>
   <div id="stage" class="panel">
     <h2>device:web.a — surface: web</h2>

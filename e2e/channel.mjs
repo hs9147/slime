@@ -178,6 +178,35 @@ async function run(page) {
   await page.waitForSelector('#app .semantic-action');
   check('되찾으면 다시 조작 가능', await page.locator('#app .semantic-action').first().isEnabled());
 
+  // 6-1. 표면 특성은 렌더러가 스스로 파악한다 — 계획이 관여하지 않는 층이다.
+  //      스타일을 함께 내보내지 않으면 계획이 정한 등급이 아무 효과가 없다.
+  const probe = async (opts) => {
+    const ctx = await page.context().browser().newContext(opts);
+    const q = await ctx.newPage();
+    await q.goto(`${BASE}/index.html`);
+    await q.waitForSelector('#app .semantic-action');
+    const out = await q.evaluate(() => {
+      const e = document.querySelector('#app .semantic-action');
+      return {
+        h: Math.round(e.getBoundingClientRect().height),
+        bg: getComputedStyle(e).backgroundColor,
+        body: getComputedStyle(document.body).backgroundColor,
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+      };
+    });
+    await ctx.close();
+    return out;
+  };
+  const mouse = await probe({ viewport: { width: 1280, height: 900 } });
+  const touch = await probe({ viewport: { width: 1280, height: 900 }, hasTouch: true, isMobile: true });
+  const dark = await probe({ colorScheme: 'dark' });
+  const narrow = await probe({ viewport: { width: 375, height: 812 } });
+
+  check('기본 목표가 44px 이상', mouse.h >= 44, `${mouse.h}px`);
+  check('터치 표면은 더 크게 잡는다', touch.h > mouse.h, `${mouse.h} → ${touch.h}`);
+  check('다크 모드를 스스로 따른다', dark.bg !== mouse.bg && dark.body !== 'rgb(255, 255, 255)', dark.body);
+  check('좁은 화면에서 가로 스크롤이 없다', !narrow.overflow);
+
   // 7. 보관하지 않는 표면: 하트비트가 끊기면 만료 전에 알린다
   await page.locator('#toggle-evalform').check();
   await page.waitForTimeout(500);

@@ -340,6 +340,56 @@ class VariantPlannerTest {
     }
 
     @Test
+    fun aUserSettingBeatsTheSituationalGuess() {
+        // 추정으로 키운 버튼이 사용자가 정해 둔 크기를 덮으면 설정이 설정이 아니게 된다
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(
+                defaultTable(),
+                request("foldable", userSettings = mapOf("targetSize" to "large")),
+            )
+        ).plan
+        val actions = plan.components.filter { it.pattern == "SemanticAction" }
+        assertTrue(actions.all { it.targetSize == TargetSize.LARGE }, "$actions")
+        assertEquals(
+            "설정에 따라 누르는 자리를 크게 표시합니다",
+            plan.explanation,
+            "사용자가 정한 것을 추정이라고 말하지 않는다",
+        )
+    }
+
+    @Test
+    fun aUserWhoRefusesBigTargetsKeepsThemStandard() {
+        val oneHand = ContextFactView("cf-hand", "handAvailability", "oneHand", 0.9)
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(
+                defaultTable(),
+                request(
+                    "foldable", facts = listOf(oneHand),
+                    userSettings = mapOf("targetSize" to "standard"),
+                ),
+            )
+        ).plan
+        val actions = plan.components.filter { it.pattern == "SemanticAction" }
+        assertTrue(actions.all { it.targetSize == TargetSize.STANDARD }, "$actions")
+    }
+
+    @Test
+    fun aLockedLayoutStopsTheButtonsFromResizingToo() {
+        // 밀도만 막고 목표 크기를 두면 잠금이 반만 걸린다.
+        // 한 손 감지는 밀도를 바꾸지 않으므로 이 경로가 실제로 열려 있었다.
+        val oneHand = ContextFactView("cf-hand", "handAvailability", "oneHand", 0.9)
+        val outcome = planner.plan(
+            defaultTable(),
+            request(
+                "foldable", facts = listOf(oneHand),
+                userSettings = mapOf("layoutStabilityLock" to true),
+            ),
+        )
+        val blocked = assertIs<PlanOutcome.Blocked>(outcome)
+        assertTrue("레이아웃 고정" in blocked.explanations.joinToString(), "${blocked.explanations}")
+    }
+
+    @Test
     fun handsUnavailableDoesNotPretendBiggerButtonsHelp() {
         // 손을 아예 못 쓰는 상황에 목표를 키우면 보살핀 척만 하게 된다.
         // 필요한 것은 비터치 입력이고, 그것이 없다는 사실이 가려지면 안 된다.

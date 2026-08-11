@@ -6,7 +6,8 @@ rules:
     tier: accessibility
     when:
       userSetting.layoutStabilityLock: true
-    deny: [reposition, densityChange]
+    # 목표 크기도 레이아웃이다 — 밀도만 막고 버튼 크기를 두면 잠금이 반만 걸린다
+    deny: [reposition, densityChange, targetChange]
     allow: [contentUpdate]
     explanation: "레이아웃 고정 설정이 켜져 있습니다"
 

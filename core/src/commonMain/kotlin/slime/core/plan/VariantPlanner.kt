@@ -32,8 +32,13 @@ class VariantPlanner(
     private val context: ContextModel = ContextModel.DEFAULT,
 ) {
 
-    /** 한 후보 = 밀도 × 가림 여부 × 출력 수단. 축이 늘면 여기만 넓어진다. */
-    private data class Variant(val density: Density, val veiled: Boolean, val modality: Modality)
+    /** 한 후보 = 밀도 × 가림 여부 × 출력 수단 × 목표 크기. 축이 늘면 여기만 넓어진다. */
+    private data class Variant(
+        val density: Density,
+        val veiled: Boolean,
+        val modality: Modality,
+        val target: TargetSize,
+    )
 
     /**
      * 같은 작업을 여러 표면에 동시에 배치한다.
@@ -121,9 +126,22 @@ class VariantPlanner(
         val modalities = context.modalityCandidates(effect, request.proposal.allowedModalities)
             .ifEmpty { listOf(Modality.VISUAL) }
 
+        val target = targetSize(request, effect)
         return densities.flatMap { d ->
-            veils.flatMap { v -> modalities.map { m -> Variant(d, v, m) } }
+            veils.flatMap { v -> modalities.map { m -> Variant(d, v, m, target) } }
         }
+    }
+
+    /**
+     * 목표 크기 결정 — **사용자 설정이 상황 추정을 이긴다.**
+     *
+     * 추정으로 키운 버튼이 사용자가 정해 둔 크기를 덮으면, 설정이 설정이 아니게 된다.
+     * `layoutStabilityLock`이 밀도 최적화를 이기는 것과 같은 자리다.
+     */
+    private fun targetSize(request: PlanRequest, effect: ContextEffect): TargetSize {
+        val chosen = request.userSettings["targetSize"] as? String
+        return TargetSize.entries.firstOrNull { it.wire == chosen }
+            ?: context.targetFor(effect.precisionLoad)
     }
 
     /**
@@ -168,6 +186,9 @@ class VariantPlanner(
         if (hasSensitiveContent(request) && !variant.veiled) adaptations += "exposePersonal"
         // 수단을 바꾸는 것은 큰 변화다 — 정책이 별도로 판단하게 이름을 붙여 올린다
         if (variant.modality != Modality.VISUAL) adaptations += "modalityChange"
+        // 목표 크기가 바뀌면 배치가 바뀐다. 게이트를 지나지 않으면 레이아웃을
+        // 고정해 둔 사용자에게도 버튼이 커진다 — 잠금이 반만 걸리는 셈이다.
+        if (variant.target != TargetSize.STANDARD) adaptations += "targetChange"
         if (adaptations.isEmpty()) adaptations += "contentUpdate"
         return adaptations
     }
@@ -200,7 +221,7 @@ class VariantPlanner(
             modality = variant.modality,
             components = renderComponents(
                 request.proposal, request.target.surface, variant.density, variant.veiled,
-                request.activeNode, context.targetFor(effect.precisionLoad),
+                request.activeNode, variant.target,
             ) + confidenceBadge(cap.basis),
             trigger = request.trigger,
             explanation = explanation(request, variant, cap, effect),
@@ -409,12 +430,17 @@ class VariantPlanner(
             // 목표 크기만 바뀐 경우도 자동 변경이다. 설명 없이 버튼이 커지면
             // 사용자는 이유를 모른 채 화면이 달라진 것을 본다 (약속 2).
             // 밀도·수단이 함께 바뀐 경우에는 그쪽 설명이 이미 같은 상황을 말한다.
-            context.targetFor(effect.precisionLoad) == TargetSize.LARGE -> {
-                val situation = effect.dominantForInput?.rule?.situation
-                if (situation != null) {
-                    "$situation${KoreanParticle.ro(situation)} 보여 누르는 자리를 크게 했습니다"
+            variant.target == TargetSize.LARGE -> {
+                // 사용자가 정한 것이면 추정이라고 말하지 않는다
+                if (request.userSettings["targetSize"] != null) {
+                    "설정에 따라 누르는 자리를 크게 표시합니다"
                 } else {
-                    "누르는 자리를 크게 했습니다"
+                    val situation = effect.dominantForInput?.rule?.situation
+                    if (situation != null) {
+                        "$situation${KoreanParticle.ro(situation)} 보여 누르는 자리를 크게 했습니다"
+                    } else {
+                        "누르는 자리를 크게 했습니다"
+                    }
                 }
             }
             else -> "요청된 구성으로 표시합니다"
