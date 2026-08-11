@@ -153,6 +153,17 @@ async function run(page) {
   await page.locator('#toggle-eyesbusy').uncheck();
   await page.waitForTimeout(600);
 
+  // 5-3. 정책이 변경을 막아도 하던 화면은 남는다.
+  await page.locator('#toggle-lock').check();
+  await page.waitForTimeout(700);
+  await page.locator('#toggle-walking').check();
+  await page.waitForSelector('#app .blocked-notice', { timeout: 5_000 });
+  check('막혀도 하던 화면이 남는다', (await page.locator('#app .ui-plan').count()) === 1);
+  check('막힌 이유를 말한다', (await page.textContent('#app .blocked-notice')).includes('레이아웃'));
+  await page.locator('#toggle-walking').uncheck();
+  await page.locator('#toggle-lock').uncheck();
+  await page.waitForTimeout(700);
+
   // 6. 다른 기기가 가져가면 조작이 막히고 되찾을 길이 제시된다.
   //    알림 면에는 행동을 아예 싣지 않는다 — 누를 수 없는 버튼은 소음이다.
   await page.locator('#toggle-observe').check();

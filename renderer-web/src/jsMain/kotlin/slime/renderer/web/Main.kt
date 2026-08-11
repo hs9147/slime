@@ -56,6 +56,9 @@ private object ClientState {
 
     /** 마지막으로 낭독한 계획. 재렌더마다 다시 읽으면 소음이다. */
     var spokenPlanId: String? = null
+
+    /** 정책이 변경을 막았을 때의 설명. 화면은 그대로 두고 이것만 얹는다. */
+    var blockedExplanation: String? = null
 }
 
 private lateinit var channel: EnvelopeChannel
@@ -107,6 +110,7 @@ private fun renderCurrent() {
         RenderContext(
             DEVICE, ClientState.grant, ClientState.confirmed, ClientState.connected,
             draftLossImminent = ClientState.lossWarned,
+            blockedExplanation = ClientState.blockedExplanation,
         ),
     )
     adoptComposeField(app)
@@ -273,6 +277,8 @@ private fun onEnvelope(envelope: Envelope) {
                 }
                 DEVICE -> {
                     ClientState.currentPlan = data
+                    // 새 계획이 왔다는 것은 더 이상 막혀 있지 않다는 뜻이다
+                    ClientState.blockedExplanation = null
                     log("계획 수신: ${data.str("planId")}")
                     renderCurrent()
                     // 수단이 음성이면 실제로 읽는다 — 표시만 하고 말하지 않으면 거짓말이다
@@ -287,11 +293,18 @@ private fun onEnvelope(envelope: Envelope) {
             log("배치 수신: $roles")
         }
         "slime.ui-blocked" -> {
-            ClientState.currentPlan = null
-            val app = document.getElementById("app") as? HTMLElement
-            app?.innerHTML = """<div class="plan-rejected" role="alert">""" +
-                "<strong>정책 차단 — 기존 UI 유지</strong><p>${data?.str("explanations") ?: ""}</p></div>"
-            log("차단 수신")
+            // 계획을 버리지 않는다. 막혔다는 것은 새 계획이 없다는 뜻이지
+            // 있던 화면을 지울 이유가 아니다 — 지우면 사용자는 하던 일을 잃는다.
+            ClientState.blockedExplanation = data?.str("explanations") ?: ""
+            log("차단 수신 — 화면 유지")
+            if (ClientState.currentPlan != null) {
+                renderCurrent()
+            } else {
+                // 첫 화면부터 막히면 유지할 것이 없다. 그 사실만 알린다.
+                val app = document.getElementById("app") as? HTMLElement
+                app?.innerHTML = """<div class="blocked-notice" role="status" aria-live="polite">""" +
+                    "아직 표시할 수 있는 화면이 없습니다 — ${ClientState.blockedExplanation}</div>"
+            }
         }
     }
 }

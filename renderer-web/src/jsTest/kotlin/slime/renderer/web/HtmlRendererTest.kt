@@ -164,6 +164,23 @@ class HtmlRendererTest {
     }
 
     @Test
+    fun aBlockedChangeKeepsTheScreenItCouldNotChange() {
+        // 막힌 것은 변경이지 화면이 아니다 — 지우면 사용자는 하던 일을 잃는다
+        val html = HtmlRenderer.render(
+            plan(),
+            RenderContext("device:web.a", "interactive", blockedExplanation = "레이아웃 고정"),
+        )
+        assertTrue("blocked-notice" in html)
+        assertTrue("화면을 그대로 둡니다" in html)
+        assertTrue("레이아웃 고정" in html)
+        // 있던 화면은 그대로 있다
+        assertTrue("여행 일정 후보 비교" in html)
+        assertTrue("semantic-action" in html)
+        // 놀라게 하는 자리가 아니다 — 조용히 알린다
+        assertTrue(Regex("""blocked-notice"[^>]*aria-live="polite"""").containsMatchIn(html))
+    }
+
+    @Test
     fun planForAnotherDeviceIsRejected() {
         val html = HtmlRenderer.render(plan(), RenderContext("device:web.b", "interactive"))
         assertTrue("plan-rejected" in html)

@@ -19,6 +19,13 @@ data class RenderContext(
      * 판단은 `DraftCheckpoint.shouldWarnOfLoss`가 하고 여기서는 표시만 한다.
      */
     val draftLossImminent: Boolean = false,
+    /**
+     * 정책이 요청한 변경을 막았을 때의 설명.
+     *
+     * 이때 화면은 **바뀌지 않은 채로 남는다** — 막혔다는 것은 새 계획이 없다는
+     * 뜻이지 있던 화면을 지울 이유가 아니다.
+     */
+    val blockedExplanation: String? = null,
 )
 
 /**
@@ -66,6 +73,14 @@ object HtmlRenderer {
             """<div class="ui-plan" tabindex="-1" aria-label="현재 화면" """ +
                 """data-plan-id="${esc(plan.str("planId"))}">"""
         )
+
+        // 막힌 것은 변경이지 화면이 아니다. 있던 화면 위에 사실만 얹는다.
+        context.blockedExplanation?.takeIf { it.isNotEmpty() }?.let {
+            sb.append(
+                """<div class="blocked-notice" role="status" aria-live="polite">""" +
+                    """요청한 변경이 막혀 화면을 그대로 둡니다 — ${esc(it)}</div>"""
+            )
+        }
 
         if (!context.connected) {
             sb.append(
