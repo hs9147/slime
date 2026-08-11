@@ -83,20 +83,35 @@ class VariantPlannerTest {
     }
 
     @Test
-    fun layoutLockWhileWalkingBlocksBecauseDensityChangeIsDenied() {
-        // 걷기 → summary 상한 → densityChange 필요 → 접근성 잠금이 차단 → 후보 소진
+    fun layoutLockWhileWalkingKeepsTheFormAndStillDeliversContent() {
+        // 잠금이 적응을 거부하기만 하면 후보가 모두 막혀 새 내용조차 오지 않는다.
+        // 사용자가 요구한 것은 "형태를 바꾸지 마라"이지 "아무것도 보여주지 마라"가 아니다.
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(
+                defaultTable(),
+                request(
+                    "foldable",
+                    facts = listOf(ContextFactView("cf-92", "mobility", "walking", 0.9)),
+                    userSettings = mapOf("layoutStabilityLock" to true),
+                )
+            )
+        ).plan
+
+        assertEquals(Density.STANDARD, plan.components.first().density, "형태는 그대로")
+        assertTrue(plan.components.any { it.pattern == "SemanticAction" }, "내용과 행동은 온다")
+        assertEquals("레이아웃 고정 설정에 따라 화면 구성을 그대로 둡니다", plan.explanation)
+    }
+
+    @Test
+    fun layoutLockStillBlocksWhenEvenTheUnadaptedFormIsDenied() {
+        // 잠금이 무력해진 것이 아니다 — 적응하지 않은 형태마저 막히면 여전히 차단된다.
+        // 긴급 상황은 모든 적응을 막으므로 물러설 후보가 없다.
         val outcome = planner.plan(
             defaultTable(),
-            request(
-                "foldable",
-                facts = listOf(ContextFactView("cf-92", "mobility", "walking", 0.9)),
-                userSettings = mapOf("layoutStabilityLock" to true),
-            )
+            request("foldable", userSettings = mapOf("layoutStabilityLock" to true))
+                .copy(emergencyActive = true),
         )
-
-        val blocked = assertIs<PlanOutcome.Blocked>(outcome)
-        assertEquals("acc.layout-stability#deny", blocked.deniedBy["densityChange"])
-        assertTrue(blocked.explanations.any { "레이아웃 고정" in it })
+        assertIs<PlanOutcome.Blocked>(outcome)
     }
 
     @Test
@@ -378,15 +393,18 @@ class VariantPlannerTest {
         // 밀도만 막고 목표 크기를 두면 잠금이 반만 걸린다.
         // 한 손 감지는 밀도를 바꾸지 않으므로 이 경로가 실제로 열려 있었다.
         val oneHand = ContextFactView("cf-hand", "handAvailability", "oneHand", 0.9)
-        val outcome = planner.plan(
-            defaultTable(),
-            request(
-                "foldable", facts = listOf(oneHand),
-                userSettings = mapOf("layoutStabilityLock" to true),
-            ),
-        )
-        val blocked = assertIs<PlanOutcome.Blocked>(outcome)
-        assertTrue("레이아웃 고정" in blocked.explanations.joinToString(), "${blocked.explanations}")
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(
+                defaultTable(),
+                request(
+                    "foldable", facts = listOf(oneHand),
+                    userSettings = mapOf("layoutStabilityLock" to true),
+                ),
+            )
+        ).plan
+        val actions = plan.components.filter { it.pattern == "SemanticAction" }
+        assertTrue(actions.all { it.targetSize == TargetSize.STANDARD }, "$actions")
+        assertEquals("레이아웃 고정 설정에 따라 화면 구성을 그대로 둡니다", plan.explanation)
     }
 
     @Test

@@ -157,7 +157,17 @@ class VariantPlanner(
      * 그것들은 취향이 아니라 보호이기 때문이다.
      */
     private fun isFixed(request: PlanRequest): Boolean =
-        request.userSettings["adaptation"] == "fixed"
+        request.userSettings["adaptation"] == "fixed" || isLayoutLocked(request)
+
+    /**
+     * 접근성 잠금도 고정의 한 형태다 — 더 강하게 말한 같은 뜻이다.
+     *
+     * 잠금이 적응을 거부하기만 하면 후보가 모두 막혀 **새 내용조차 오지 않는다.**
+     * 사용자가 요구한 것은 "형태를 바꾸지 마라"이지 "아무것도 보여주지 마라"가
+     * 아니므로, 적응하지 않은 형태를 후보에 넣어 내용은 계속 흐르게 한다.
+     */
+    private fun isLayoutLocked(request: PlanRequest): Boolean =
+        request.userSettings["layoutStabilityLock"] == true
 
     /**
      * 목표 크기 결정 — **사용자 설정이 상황 추정을 이긴다.**
@@ -455,7 +465,11 @@ class VariantPlanner(
             // 고정 때문에 적응을 멈춘 것이라면 그 사실을 먼저 말한다. 뒤로 밀면
             // "걷는 중으로 보여 표준으로 표시합니다"처럼 바뀌지 않은 것을 바꿨다고 말하게 된다.
             isFixed(request) && contextWantedChange(request, cap, effect) ->
-                "고정 설정에 따라 화면 구성을 그대로 둡니다"
+                if (isLayoutLocked(request)) {
+                    "레이아웃 고정 설정에 따라 화면 구성을 그대로 둡니다"
+                } else {
+                    "고정 설정에 따라 화면 구성을 그대로 둡니다"
+                }
             // 어느 맥락이 상한을 정했는지 그 맥락의 표현으로 설명한다
             basis != null -> {
                 val situation = basis.rule.situation
