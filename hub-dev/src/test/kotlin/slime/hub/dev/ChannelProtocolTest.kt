@@ -103,11 +103,62 @@ class ChannelProtocolTest {
             summary.obj()["adaptation"]!!.jsonObject.str("explanation"),
         )
 
+        // 계획이 실어 보낸 복귀 토큰을 그대로 돌려준다 — 되돌리기는 짐작이 아니다
+        val token = summary.obj()["adaptation"]!!.jsonObject.str("revertToken")!!
         sendEnvelope("slime.user.override", buildJsonObject {
             put("action", JsonPrimitive("undo"))
+            put("revertToken", JsonPrimitive(token))
         }, id = "c2")
         val (_, restored) = expectContextThenPlan()
         assertEquals("standard", restored.firstComponentDensity())
+    }
+
+    @Test
+    fun undoRestoresWhateverCausedTheChangeNotJustWalking() = hubTest {
+        // 걷기만 되돌리던 시절에는 다른 원인으로 바뀐 화면이 그대로 남았다
+        expectContextThenPlan()
+
+        sendEnvelope("slime.context.fact", buildJsonObject {
+            put("bystander", JsonPrimitive(true))
+        }, id = "c1")
+        val (_, veiled) = expectContextThenPlan()
+        assertEquals("PrivacyVeil", veiled.component("optionComparison").str("pattern"))
+
+        val token = veiled.obj()["adaptation"]!!.jsonObject.str("revertToken")!!
+        sendEnvelope("slime.user.override", buildJsonObject {
+            put("action", JsonPrimitive("undo"))
+            put("revertToken", JsonPrimitive(token))
+        }, id = "c2")
+        val (_, restored) = expectContextThenPlan()
+        assertEquals(
+            "Detail",
+            restored.component("optionComparison").str("pattern"),
+            "가림도 되돌아와야 한다 — 특정 플래그를 짚어 되돌리지 않는다",
+        )
+    }
+
+    @Test
+    fun anUnknownRevertTokenIsRefusedInsteadOfGuessing() = hubTest {
+        expectContextThenPlan()
+
+        sendEnvelope("slime.context.fact", buildJsonObject {
+            put("walking", JsonPrimitive(true))
+        }, id = "c1")
+        expectContextThenPlan()
+
+        // 직전 하나만 유지하므로 옛 토큰은 되돌릴 자리를 가리키지 않는다.
+        // 짐작해서 아무 데로나 되돌리면 사용자가 모르는 자리로 간다.
+        sendEnvelope("slime.user.override", buildJsonObject {
+            put("action", JsonPrimitive("undo"))
+            put("revertToken", JsonPrimitive("snapshot://task/trip.plan.seoul/9999"))
+        }, id = "c2")
+
+        // 응답이 없어야 한다 — 다음 유효 봉투의 응답이 바로 오면 통과
+        sendEnvelope("slime.context.fact", buildJsonObject {
+            put("checkingWeather", JsonPrimitive(true))
+        }, id = "c3")
+        val (_, plan) = expectContextThenPlan()
+        assertEquals("summary", plan.firstComponentDensity(), "걷는 중 상태가 유지된다")
     }
 
     @Test

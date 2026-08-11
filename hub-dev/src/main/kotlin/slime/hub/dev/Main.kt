@@ -71,24 +71,64 @@ private val fusion = AgentFusion()
 private val demoLease: Long =
     System.getProperty("slime.lease")?.toLongOrNull() ?: 180_000
 
+/**
+ * 되돌릴 수 있는 상태 전부.
+ *
+ * 한 덩어리로 둔 이유는 **되돌리기 때문**이다. 플래그를 흩어 두면 스냅샷을 뜰 때
+ * 하나씩 옮겨 적게 되고, 축이 하나 늘 때 그 목록에서 조용히 빠진다 —
+ * "원래대로"가 일부만 되돌리는 실패가 정확히 그렇게 생긴다.
+ */
+private data class DemoContext(
+    val walking: Boolean = false,
+    /** 센서 판단이 불확실한 상황 — 신뢰도를 임계 아래로 낮춘다. */
+    val uncertain: Boolean = false,
+    val bystander: Boolean = false,
+    /** 다른 주의 축 — 플래너 코드가 아니라 주의 예산 규칙 표가 처리한다. */
+    val oneHand: Boolean = false,
+    val eyesBusy: Boolean = false,
+    val loud: Boolean = false,
+    /** 사용자가 지금 있는 작업 단계. 자리가 모자랄 때 무엇을 남길지 정한다. */
+    val checkingWeather: Boolean = false,
+    val highRisk: Boolean = false,
+    val layoutLock: Boolean = false,
+    val confirmed: Boolean = false,
+    /** 평가 양식 — 초안을 보관하지 않는 표면 (society 요청서 §3.1). */
+    val evaluationForm: Boolean = false,
+)
+
 /** 연결 하나의 데모 상태. 프로덕션에서는 Context Graph·User Settings가 대신한다. */
 private class Session {
     val continuity = ContinuityManager(Clock { System.currentTimeMillis() }, leaseMillis = demoLease)
-    var walking = false
-    /** 센서 판단이 불확실한 상황 — 신뢰도를 임계 아래로 낮춘다. */
-    var uncertain = false
-    var bystander = false
-    /** 다른 주의 축 — 플래너 코드가 아니라 주의 예산 규칙 표가 처리한다. */
-    var oneHand = false
-    var eyesBusy = false
-    var loud = false
-    /** 사용자가 지금 있는 작업 단계. 자리가 모자랄 때 무엇을 남길지 정한다. */
-    var checkingWeather = false
-    var highRisk = false
-    var layoutLock = false
-    var confirmed = false
-    /** 평가 양식 — 초안을 보관하지 않는 표면 (society 요청서 §3.1). */
-    var evaluationForm = false
+
+    var context = DemoContext()
+
+    /**
+     * 되돌릴 자리. **직전 하나만 유지한다** (ADR-3).
+     *
+     * 계획의 `revertToken`이 이 id를 싣고 나가고, 사용자가 "원래대로"를 누르면
+     * 그 id로 돌아온다. planId를 쓰지 않는 이유는 planId가 재계획마다 같기 때문이다 —
+     * 상수를 토큰이라 부르면 되돌리기가 상태를 식별할 수 없다.
+     */
+    private var snapshotSeq = 0
+    private var snapshotId: String = ""
+    private var snapshot: DemoContext = DemoContext()
+
+    /** 지금 상태를 되돌릴 자리로 박아 두고 그 id를 돌려준다. */
+    fun mark(): String {
+        snapshotId = "snapshot://task/$TASK_ID/${++snapshotSeq}"
+        snapshot = context
+        return snapshotId
+    }
+
+    /** @return 토큰이 지금 들고 있는 스냅샷을 가리키면 되돌리고 true. */
+    fun revertTo(token: String?): Boolean {
+        if (token == null || token != snapshotId) return false
+        context = snapshot
+        return true
+    }
+
+    /** 계획이 실어 보낼 복귀 토큰. */
+    fun currentRevertToken(): String = snapshotId
 
     /**
      * 미전송 초안. **upsert만** 한다 — 이력도, 리비전도, tombstone도 남기지 않는다.
@@ -99,7 +139,7 @@ private class Session {
      */
     val drafts = mutableMapOf<String, String>()
 
-    fun composeRole(): String = if (evaluationForm) "evaluationForm" else "messageCompose"
+    fun composeRole(): String = if (context.evaluationForm) "evaluationForm" else "messageCompose"
     /** 웹이 마지막으로 알려준 논리적 초점. 인계 시 토큰에 실어 보낸다. */
     var reportedFocus: String? = null
     /** 인계로 돌려받은 초점 — 다음 렌더 컨텍스트에 한 번 실어 보낸다. */
@@ -117,6 +157,8 @@ private class Session {
         val token = continuity.issue(TASK_ID, WEB_DEVICE, stateVersion = 12)
         tokenId = token.tokenId
         leaseUntil = token.leaseUntilMillis
+        // 첫 화면에도 되돌릴 자리가 있어야 한다 — PlanGuard가 빈 revertToken을 거부한다
+        mark()
     }
 
     /** @return 갱신 성공 여부. 실패는 리스가 이미 만료됐다는 뜻이다. */
@@ -224,10 +266,10 @@ private fun Session.composeProposal() = IntentProposal(
             contentRef = "artifact://society/channel/42/draft",
             actions = listOf("send"),
             privacy = "personal",
-            label = if (evaluationForm) "평가 작성" else "메시지 작성",
+            label = if (context.evaluationForm) "평가 작성" else "메시지 작성",
             // 저장된 초안을 그대로 돌려준다 — 돌아온 사용자가 이어 쓰는 자리다
             summary = drafts[composeRole()],
-            compose = if (evaluationForm) DraftPolicy.NOT_PERSISTED else DraftPolicy.PERSISTED,
+            compose = if (context.evaluationForm) DraftPolicy.NOT_PERSISTED else DraftPolicy.PERSISTED,
             // 입력 영역은 에이전트의 추정이 아니다 (society 요청서 §2)
             factual = true,
             actionLabels = mapOf("send" to "보내기"),
@@ -255,20 +297,20 @@ private fun Session.planRequest(): PlanRequest = run {
     PlanRequest(
         taskId = TASK_ID,
         stateVersion = 12,
-        taskRisk = if (highRisk) "high" else "low",
-        activeNode = if (checkingWeather) "weatherCheck" else "itineraryReview",
+        taskRisk = if (context.highRisk) "high" else "low",
+        activeNode = if (context.checkingWeather) "weatherCheck" else "itineraryReview",
         proposal = fusedProposal().proposal!!,
         target = DeviceView(WEB_DEVICE, "web"),
         facts = buildList {
-            if (walking) {
+            if (context.walking) {
                 add(
                     ContextFactView(
-                        "cf-mob", "mobility", "walking", if (uncertain) 0.55 else 0.86,
+                        "cf-mob", "mobility", "walking", if (context.uncertain) 0.55 else 0.86,
                         sources = listOf("watch.imu"), sensitivity = "behavioral",
                     )
                 )
             }
-            if (bystander) {
+            if (context.bystander) {
                 add(
                     ContextFactView(
                         "cf-soc", "socialContext", "bystanderPresent", 0.9,
@@ -276,7 +318,7 @@ private fun Session.planRequest(): PlanRequest = run {
                     )
                 )
             }
-            if (eyesBusy) {
+            if (context.eyesBusy) {
                 add(
                     ContextFactView(
                         "cf-gaze", "gazeAvailability", "unavailable", 0.9,
@@ -284,7 +326,7 @@ private fun Session.planRequest(): PlanRequest = run {
                     )
                 )
             }
-            if (loud) {
+            if (context.loud) {
                 add(
                     ContextFactView(
                         "cf-noise", "noiseLevel", "loud", 0.8,
@@ -292,7 +334,7 @@ private fun Session.planRequest(): PlanRequest = run {
                     )
                 )
             }
-            if (oneHand) {
+            if (context.oneHand) {
                 add(
                     ContextFactView(
                         "cf-hand", "handAvailability", "oneHand", 0.9,
@@ -301,9 +343,10 @@ private fun Session.planRequest(): PlanRequest = run {
                 )
             }
         },
-        userSettings = mapOf("layoutStabilityLock" to layoutLock),
-        trigger = if (walking) "context:mobility" else "demo:init",
-        snapshotRef = "snapshot://plan/$previousPlanId",
+        userSettings = mapOf("layoutStabilityLock" to context.layoutLock),
+        trigger = if (context.walking) "context:mobility" else "demo:init",
+        // 되돌릴 자리의 실제 id. 이 토큰으로 돌아온다.
+        snapshotRef = currentRevertToken(),
     )
 }
 
@@ -340,9 +383,25 @@ fun Application.slimeHub(webDist: String?) {
                         taskId = TASK_ID,
                         data = buildJsonObject {
                             put("grant", JsonPrimitive(session.webGrant().name.lowercase()))
-                            put("confirmed", JsonPrimitive(session.confirmed))
+                            put("confirmed", JsonPrimitive(session.context.confirmed))
                             // 렌더러가 같은 DraftCheckpoint 함수로 저장·경고 시점을 판단한다
                             put("leaseUntil", JsonPrimitive(session.leaseUntil))
+                            // 데모 전용: 되돌린 뒤 토글이 실제 맥락과 어긋나면
+                            // 화면이 사실과 다른 것을 말하게 된다. 프로덕션에서는
+                            // 맥락이 센서에서 오므로 이 되먹임이 필요 없다.
+                            put("demoContext", buildJsonObject {
+                                val c = session.context
+                                put("walking", JsonPrimitive(c.walking))
+                                put("uncertain", JsonPrimitive(c.uncertain))
+                                put("bystander", JsonPrimitive(c.bystander))
+                                put("oneHand", JsonPrimitive(c.oneHand))
+                                put("eyesBusy", JsonPrimitive(c.eyesBusy))
+                                put("loud", JsonPrimitive(c.loud))
+                                put("checkingWeather", JsonPrimitive(c.checkingWeather))
+                                put("highRisk", JsonPrimitive(c.highRisk))
+                                put("layoutLock", JsonPrimitive(c.layoutLock))
+                                put("evaluationForm", JsonPrimitive(c.evaluationForm))
+                            })
                             session.focusToRestore?.let { put("restoreFocus", JsonPrimitive(it)) }
                         },
                     )
@@ -409,20 +468,27 @@ fun Application.slimeHub(webDist: String?) {
                 val data = envelope.data as? JsonObject
                 when (envelope.type) {
                     "slime.context.fact" -> {
-                        data?.bool("walking")?.let { session.walking = it }
-                        data?.bool("uncertain")?.let { session.uncertain = it }
-                        data?.bool("bystander")?.let { session.bystander = it }
-                        data?.bool("oneHand")?.let { session.oneHand = it }
-                        data?.bool("eyesBusy")?.let { session.eyesBusy = it; session.confirmed = false }
-                        data?.bool("loud")?.let { session.loud = it }
-                        data?.bool("checkingWeather")?.let { session.checkingWeather = it }
-                        session.confirmed = false
+                        // 바꾸기 전 상태를 되돌릴 자리로 박는다 — 이 계획의 revertToken이 된다
+                        session.mark()
+                        var c = session.context.copy(confirmed = false)
+                        data?.bool("walking")?.let { c = c.copy(walking = it) }
+                        data?.bool("uncertain")?.let { c = c.copy(uncertain = it) }
+                        data?.bool("bystander")?.let { c = c.copy(bystander = it) }
+                        data?.bool("oneHand")?.let { c = c.copy(oneHand = it) }
+                        data?.bool("eyesBusy")?.let { c = c.copy(eyesBusy = it) }
+                        data?.bool("loud")?.let { c = c.copy(loud = it) }
+                        data?.bool("checkingWeather")?.let { c = c.copy(checkingWeather = it) }
+                        session.context = c
                     }
                     "slime.user.setting" -> {
-                        data?.bool("highRisk")?.let { session.highRisk = it; session.confirmed = false }
-                        data?.bool("layoutLock")?.let { session.layoutLock = it }
+                        session.mark()
+                        var c = session.context
+                        data?.bool("highRisk")?.let { c = c.copy(highRisk = it, confirmed = false) }
+                        data?.bool("layoutLock")?.let { c = c.copy(layoutLock = it) }
+                        data?.bool("evaluationForm")?.let { c = c.copy(evaluationForm = it) }
+                        session.context = c
+                        // 소유권 이전은 맥락이 아니다 — 되돌리기 대상에 넣지 않는다
                         data?.bool("observing")?.let { session.setObserving(it) }
-                        data?.bool("evaluationForm")?.let { session.evaluationForm = it }
                     }
                     "slime.render.focus" -> {
                         session.reportedFocus = data?.str("componentId")
@@ -450,11 +516,18 @@ fun Application.slimeHub(webDist: String?) {
                         } else continue
                     }
                     "slime.user.override" -> when (data?.str("action")) {
-                        "confirm" -> session.confirmed = true
+                        "confirm" -> session.context = session.context.copy(confirmed = true)
                         "takeover" -> session.setObserving(false)
                         "undo" -> {
-                            session.walking = false
-                            session.confirmed = false
+                            // 토큰이 가리키는 자리로 돌아간다. 어떤 맥락이 화면을 바꿨든
+                            // 같은 경로로 되돌아온다 — 특정 플래그를 짚어 되돌리지 않는다.
+                            val token = data.str("revertToken")
+                            if (!session.revertTo(token)) {
+                                appLog.warn("되돌릴 수 없는 토큰: $token (직전 하나만 유지한다)")
+                                continue
+                            }
+                            // 되돌린 자리도 다시 되돌릴 수 있어야 한다
+                            session.mark()
                         }
                     }
                     else -> continue

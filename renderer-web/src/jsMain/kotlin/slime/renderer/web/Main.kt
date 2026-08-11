@@ -180,11 +180,18 @@ private fun wire(app: HTMLElement) {
             send("slime.user.action", buildJsonObject { put("actionId", JsonPrimitive(actionId)) })
         })
     }
-    (app.querySelector(".undo") as? HTMLElement)?.addEventListener("click", {
-        log("Undo 요청 전송")
-        send("slime.user.override", buildJsonObject { put("action", JsonPrimitive("undo")) })
-        (document.getElementById("toggle-walking") as? HTMLInputElement)?.checked = false
-    })
+    (app.querySelector(".undo") as? HTMLElement)?.let { undo ->
+        undo.addEventListener("click", {
+            // 계획이 실어 보낸 복귀 토큰을 그대로 돌려준다. 이것을 보내지 않으면
+            // Hub는 어느 자리로 돌아갈지 알 수 없고, 되돌리기가 짐작이 된다.
+            val token = undo.getAttribute("data-revert")
+            log("Undo 요청 전송: $token")
+            send("slime.user.override", buildJsonObject {
+                put("action", JsonPrimitive("undo"))
+                token?.let { put("revertToken", JsonPrimitive(it)) }
+            })
+        })
+    }
     (app.querySelector("[data-takeover]") as? HTMLElement)?.addEventListener("click", {
         log("가져오기 요청 전송")
         send("slime.user.override", buildJsonObject { put("action", JsonPrimitive("takeover")) })
@@ -248,6 +255,7 @@ private fun onEnvelope(envelope: Envelope) {
             ClientState.grant = data?.str("grant") ?: ClientState.grant
             ClientState.confirmed = data?.str("confirmed")?.toBooleanStrictOrNull() ?: false
             ClientState.leaseUntil = data?.str("leaseUntil")?.toDoubleOrNull()
+            (data?.get("demoContext") as? JsonObject)?.let(::syncToggles)
             data?.str("restoreFocus")?.let {
                 ClientState.pendingFocus = it
                 log("인계된 초점 복귀: $it")
@@ -280,6 +288,27 @@ private fun onEnvelope(envelope: Envelope) {
                 "<strong>정책 차단 — 기존 UI 유지</strong><p>${data?.str("explanations") ?: ""}</p></div>"
             log("차단 수신")
         }
+    }
+}
+
+/**
+ * 데모 토글을 Hub가 들고 있는 실제 맥락에 맞춘다.
+ *
+ * 되돌리기가 맥락을 바꿔 놓으면 토글이 옛 값을 가리킨 채 남는다 — 화면이
+ * 사실과 다른 것을 말하는 상태다. 프로덕션에서는 맥락이 센서에서 오므로
+ * 이 되먹임이 없다.
+ */
+private fun syncToggles(demoContext: JsonObject) {
+    val map = mapOf(
+        "toggle-walking" to "walking", "toggle-uncertain" to "uncertain",
+        "toggle-bystander" to "bystander", "toggle-onehand" to "oneHand",
+        "toggle-eyesbusy" to "eyesBusy", "toggle-loud" to "loud",
+        "toggle-weatherstep" to "checkingWeather", "toggle-risk" to "highRisk",
+        "toggle-lock" to "layoutLock", "toggle-evalform" to "evaluationForm",
+    )
+    for ((id, key) in map) {
+        val checked = demoContext.str(key)?.toBooleanStrictOrNull() ?: continue
+        (document.getElementById(id) as? HTMLInputElement)?.checked = checked
     }
 }
 
