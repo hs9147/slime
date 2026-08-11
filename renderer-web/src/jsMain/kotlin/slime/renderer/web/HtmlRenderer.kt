@@ -37,11 +37,20 @@ object HtmlRenderer {
     fun render(planJson: JsonObject, context: RenderContext): String {
         val result = PlanGuard.validate(planJson, expectedDevice = context.deviceRef)
         if (result is PlanGuard.Result.Rejected) {
+            // 거부 사유는 계약 위반을 가리키는 개발자용 문장이다. 그대로 role=alert로
+            // 띄우면 사용자는 "components[0]: 허용 목록 밖의 패턴"을 낭독으로 듣게 되고,
+            // 정작 자기가 무엇을 할 수 있는지는 한 글자도 못 듣는다.
+            // 사용자에게는 상황과 다음 행동을, 사유는 접어서 개발자에게 남긴다.
             return """
                 |<div class="plan-rejected" role="alert">
-                |  <strong>계획 거부됨</strong>
-                |  <ul>${result.reasons.joinToString("") { "<li>${esc(it)}</li>" }}</ul>
+                |  <strong>이 화면을 표시할 수 없습니다</strong>
+                |  <p>보내온 화면 구성이 이 기기의 안전 검사를 통과하지 못했습니다.
+                |  작업은 그대로 있으니 다시 시도하거나 다른 기기에서 이어갈 수 있습니다.</p>
                 |</div>
+                |<details class="plan-rejected-detail">
+                |  <summary>기술 정보</summary>
+                |  <ul>${result.reasons.joinToString("") { "<li>${esc(it)}</li>" }}</ul>
+                |</details>
             """.trimMargin()
         }
         val accepted = result as PlanGuard.Result.Accepted

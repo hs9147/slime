@@ -73,6 +73,13 @@ async function run(page) {
     }),
   );
 
+  // 헤드리스에는 음성 엔진이 없다 — 발화 호출 자체를 기록해 확인한다
+  await page.addInitScript(() => {
+    window.__spoken = [];
+    const synth = window.speechSynthesis;
+    if (synth) synth.speak = (u) => window.__spoken.push({ text: u.text, lang: u.lang });
+  });
+
   await page.goto(`${BASE}/index.html`);
   await page.waitForSelector('#app .ui-plan');
 
@@ -120,6 +127,31 @@ async function run(page) {
   );
   await page.locator('#toggle-walking').uncheck();
   await page.waitForTimeout(500);
+
+  // 5-1. "원래대로"가 실제로 되돌린다.
+  //      표시만 검사하면 토큰을 안 보내도 통과한다 — 실제로 눌러 결과를 본다.
+  await page.locator('#toggle-bystander').check();
+  await page.waitForSelector('#app .pattern-privacyveil');
+  check('가림 전환', true);
+  await page.locator('#app .undo').click();
+  await page.waitForSelector('#app section[data-component-id="optionComparison"].pattern-detail', {
+    timeout: 5_000,
+  });
+  check('원래대로가 걷기 아닌 원인도 되돌린다', true);
+  check(
+    '되돌린 뒤 맥락 표시가 어긋나지 않는다',
+    !(await page.isChecked('#toggle-bystander')),
+  );
+
+  // 5-2. 수단이 음성으로 바뀌면 실제로 읽는다.
+  //      읽지 않으면서 "음성으로 안내 중"이라 적으면 화면을 못 보는 사용자에게 거짓말이다.
+  await page.locator('#toggle-eyesbusy').check();
+  await page.waitForSelector('#app .modality-notice');
+  const spoken = await page.evaluate(() => window.__spoken ?? []);
+  check('음성 수단이 실제로 발화한다', spoken.length > 0, `${spoken.length}건`);
+  check('발화 언어가 지정된다', spoken[0]?.lang === 'ko-KR', spoken[0]?.lang);
+  await page.locator('#toggle-eyesbusy').uncheck();
+  await page.waitForTimeout(600);
 
   // 6. 다른 기기가 가져가면 조작이 막히고 되찾을 길이 제시된다.
   //    알림 면에는 행동을 아예 싣지 않는다 — 누를 수 없는 버튼은 소음이다.

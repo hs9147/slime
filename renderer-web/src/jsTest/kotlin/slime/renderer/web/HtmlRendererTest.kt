@@ -148,6 +148,22 @@ class HtmlRendererTest {
     }
 
     @Test
+    fun aRejectedPlanTellsTheUserWhatToDoNotWhatBroke() {
+        val stripped = buildJsonObject {
+            plan().filterKeys { it != "policyDecision" }.forEach { (k, v) -> put(k, v) }
+        }
+        val html = HtmlRenderer.render(stripped, interactive)
+        // 사용자에게는 상황과 다음 행동
+        assertTrue("이 화면을 표시할 수 없습니다" in html)
+        assertTrue("다시 시도하거나 다른 기기에서 이어갈 수 있습니다" in html)
+        // 개발자 문장은 낭독되는 자리에서 빠지고 접힌 곳에 남는다
+        val alert = html.substringAfter("""role="alert"""").substringBefore("</div>")
+        assertFalse("policyDecision" in alert, "계약 어휘를 사용자에게 낭독하지 않는다: $alert")
+        assertTrue("plan-rejected-detail" in html, "사유 자체는 개발자를 위해 남는다")
+        assertTrue("policyDecision" in html)
+    }
+
+    @Test
     fun planForAnotherDeviceIsRejected() {
         val html = HtmlRenderer.render(plan(), RenderContext("device:web.b", "interactive"))
         assertTrue("plan-rejected" in html)

@@ -53,6 +53,9 @@ private object ClientState {
     var lastEditAt: Double = 0.0
     var lastFlushAt: Double = 0.0
     var lossWarned: Boolean = false
+
+    /** 마지막으로 낭독한 계획. 재렌더마다 다시 읽으면 소음이다. */
+    var spokenPlanId: String? = null
 }
 
 private lateinit var channel: EnvelopeChannel
@@ -272,6 +275,8 @@ private fun onEnvelope(envelope: Envelope) {
                     ClientState.currentPlan = data
                     log("계획 수신: ${data.str("planId")}")
                     renderCurrent()
+                    // 수단이 음성이면 실제로 읽는다 — 표시만 하고 말하지 않으면 거짓말이다
+                    speakIfPlanned(data)
                 }
             }
         }
@@ -290,6 +295,45 @@ private fun onEnvelope(envelope: Envelope) {
         }
     }
 }
+
+/**
+ * 계획이 음성 수단을 택했으면 실제로 읽는다.
+ *
+ * 읽지 않으면서 "음성으로 안내 중"이라고 적으면, 화면을 볼 수 없어 수단이 바뀐
+ * 사용자에게 **화면으로** 음성 안내를 알리는 셈이 된다. 계약이 시각 표현을 함께
+ * 요구하므로 내용이 유실되지는 않지만, 문구가 사실이 아니게 된다.
+ *
+ * 같은 계획을 두 번 읽지 않는다 — 재렌더마다 반복하면 소음이다.
+ */
+private fun speakIfPlanned(plan: JsonObject) {
+    val modality = plan.str("modality") ?: "visual"
+    val planId = plan.str("planId")
+    if (modality != "speech" || planId == ClientState.spokenPlanId) return
+    ClientState.spokenPlanId = planId
+
+    val lines = (plan["components"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+        .mapNotNull { it as? JsonObject }
+        .flatMap { c ->
+            (c["text"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+                .mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }
+        }
+    if (lines.isEmpty()) return
+
+    val synth = window.asDynamic().speechSynthesis
+    if (synth == null || synth == undefined) {
+        log("이 브라우저는 음성 합성을 지원하지 않는다 — 화면 표시로 남는다")
+        return
+    }
+    synth.cancel()
+    val utterance = js("new SpeechSynthesisUtterance()")
+    utterance.text = lines.joinToString(". ")
+    utterance.lang = "ko-KR"
+    synth.speak(utterance)
+    log("음성 안내 시작 (${lines.size}줄)")
+}
+
+private fun kotlinx.serialization.json.JsonArray?.orEmpty(): List<kotlinx.serialization.json.JsonElement> =
+    this ?: emptyList()
 
 /**
  * 데모 토글을 Hub가 들고 있는 실제 맥락에 맞춘다.
