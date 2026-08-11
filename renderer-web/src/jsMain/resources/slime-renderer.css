@@ -1,0 +1,208 @@
+/*
+ * slime 웹 렌더러 기본 스타일.
+ *
+ * 렌더러가 클래스 이름만 내보내고 스타일을 주지 않으면, 계획이 정한 등급이
+ * 소비자마다 다르게 해석되거나 아예 무시된다 — `data-target="large"`는
+ * 이 파일 없이는 아무 효과가 없다. 계약이 약속한 것을 실제로 지키는 파일이다.
+ *
+ * 세 층으로 나뉜다.
+ *   1. 표면 특성은 여기서 **스스로 파악**한다 — 터치 여부, 화면 폭, 다크 모드,
+ *      대비 선호. 사용자가 이미 자기 기기에 정해 둔 것이므로 slime의 자동 변경이
+ *      아니고, 따라서 설명을 붙이지 않는다.
+ *   2. 상황 추정은 **계획이 정한다** — data-target, data-density.
+ *   3. 사용자 설정은 둘 다 이긴다 — Hub의 userSettings로 올라간다.
+ *
+ * 소비자는 이 파일을 그대로 쓰거나, 토큰(--slime-*)만 덮어써 자기 색을 입힌다.
+ */
+
+:root {
+  /* 색 — 대비를 맞춰 고른 값이다. 덮어쓸 때도 4.5:1을 지킬 것 */
+  --slime-fg: #1c1e21;
+  --slime-fg-muted: #5b6472;
+  --slime-bg: #ffffff;
+  --slime-surface: #fafbfc;
+  --slime-border: #e2e5ea;
+  --slime-accent: #1f6091;        /* 흰 글씨와 6.1:1 */
+  --slime-accent-border: #17496e;
+  --slime-danger: #a3392f;        /* 흰 글씨와 6.6:1 */
+  --slime-danger-border: #7d2c24;
+  --slime-on-accent: #ffffff;     /* 버튼 글자 — 배경 토큰과 짝을 이룬다 */
+  --slime-disabled-bg: #6b7480;   /* 비활성도 읽혀야 한다 — 규격 예외지만 사용자는 아니다 */
+  --slime-disabled-border: #565e68;
+  --slime-disabled-fg: #ffffff;
+  --slime-notice-bg: #eef1f5;
+  --slime-warn-bg: #fdecec;
+  --slime-warn-fg: #8a2f28;
+
+  /* 조작 목표 — 계획의 등급이 실제 치수로 바뀌는 자리 */
+  --slime-target-standard: 44px;  /* Apple HIG 44pt · WCAG 2.5.5 44px */
+  --slime-target-large: 56px;
+  --slime-target-gap: 8px;
+
+  /* 글자 — rem이라 사용자가 키운 기본 글꼴이 그대로 반영된다 */
+  --slime-text: 0.95rem;
+  --slime-text-small: 0.8rem;
+}
+
+/* 1-a. 터치 표면은 손가락이 목표다 — 마우스보다 큰 기본값에서 시작한다 */
+@media (pointer: coarse) {
+  :root {
+    --slime-target-standard: 48px;
+    --slime-target-large: 60px;
+    --slime-target-gap: 12px;
+  }
+}
+
+/* 1-b. 다크 모드는 사용자가 이미 정해 둔 것이다 — 묻지 않고 따른다 */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --slime-fg: #e8eaed;
+    --slime-fg-muted: #aab2bd;
+    --slime-bg: #16181b;
+    --slime-surface: #1e2126;
+    --slime-border: #333941;
+    --slime-accent: #6fb2e8;        /* 어두운 배경에서는 밝은 쪽이 대비를 만든다 */
+    --slime-accent-border: #8cc4f0;
+    --slime-danger: #f08a80;
+    --slime-danger-border: #f5a89f;
+    --slime-on-accent: #12161a;
+    --slime-disabled-bg: #3a4048;
+    --slime-disabled-border: #4a515a;
+    --slime-disabled-fg: #cfd5dc;
+    --slime-notice-bg: #23272d;
+    --slime-warn-bg: #3a2320;
+    --slime-warn-fg: #f2b3ac;
+  }
+}
+
+/* 1-c. 대비를 더 원하는 사용자에게는 더 준다 */
+@media (prefers-contrast: more) {
+  :root {
+    --slime-fg-muted: var(--slime-fg);
+    --slime-border: currentColor;
+    --slime-accent: #0f4a75;
+    --slime-danger: #7d2c24;
+  }
+}
+
+.ui-plan section {
+  border: 1px solid var(--slime-border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 0 0 10px;
+  background: var(--slime-bg);
+  color: var(--slime-fg);
+}
+.ui-plan h3 { margin: 0 0 4px; font-size: var(--slime-text); }
+.content-line { margin: 2px 0; font-size: var(--slime-text); }
+.density-note { margin: 0; font-size: var(--slime-text-small); color: var(--slime-fg-muted); }
+.pattern-list { background: var(--slime-surface); }
+.pattern-detail { border-left: 4px solid var(--slime-accent); }
+.pattern-glancecapsule { background: var(--slime-surface); }
+
+/* 2. 계획이 정한 목표 크기가 실제 치수가 되는 자리 */
+.semantic-action {
+  margin: 4px var(--slime-target-gap) 4px 0;
+  min-height: var(--slime-target-standard);
+  padding: 8px 20px;
+  border-radius: 8px;
+  border: 1px solid var(--slime-accent-border);
+  background: var(--slime-accent);
+  color: var(--slime-on-accent);
+  font-size: var(--slime-text);
+  cursor: pointer;
+}
+.semantic-action[data-target="large"] {
+  min-height: var(--slime-target-large);
+  padding: 12px 24px;
+}
+.semantic-action[disabled] {
+  background: var(--slime-disabled-bg);
+  border-color: var(--slime-disabled-border);
+  color: var(--slime-disabled-fg);
+  cursor: not-allowed;
+}
+.semantic-action[data-risk="high"] {
+  background: var(--slime-danger);
+  border-color: var(--slime-danger-border);
+}
+
+.modality-notice, .sensing-disclosure, .confidence-badge {
+  display: inline-block; margin: 0 0 10px; padding: 4px 10px;
+  font-size: var(--slime-text-small); border-radius: 999px;
+  background: var(--slime-notice-bg); border: 1px solid var(--slime-border);
+  color: var(--slime-fg-muted);
+}
+.handoff-notice, .blocked-notice, .observe-notice {
+  margin: 0 0 10px; padding: 8px 12px; font-size: var(--slime-text-small);
+  color: var(--slime-fg-muted); background: var(--slime-notice-bg);
+  border: 1px dashed var(--slime-border); border-radius: 8px;
+}
+.observe-notice { display: flex; gap: 10px; align-items: center; }
+.observe-notice .takeover {
+  min-height: var(--slime-target-standard); padding: 6px 14px; border-radius: 6px;
+  border: 1px solid var(--slime-accent-border); background: var(--slime-bg);
+  color: var(--slime-accent); font-size: var(--slime-text-small); cursor: pointer;
+}
+.agent-trust { margin: 0 0 6px; font-size: var(--slime-text-small); color: var(--slime-fg-muted); }
+
+.progressive-reveal {
+  border: 1px solid var(--slime-border); border-radius: 8px; padding: 8px 12px;
+  margin: 0 0 10px; background: var(--slime-surface); font-size: var(--slime-text);
+}
+.progressive-reveal summary {
+  cursor: pointer; color: var(--slime-accent); font-size: var(--slime-text-small);
+  min-height: var(--slime-target-standard); display: flex; align-items: center;
+}
+.reveal-line { margin: 6px 0 0; }
+
+.pattern-privacyveil { border-left: 4px solid var(--slime-fg-muted); }
+.veil-note { margin: 0 0 6px; font-size: var(--slime-text-small); color: var(--slime-fg-muted); }
+.veil-mask { margin: 0; font-size: 1.2rem; letter-spacing: 4px; color: var(--slime-fg-muted); }
+
+.compose-area textarea {
+  width: 100%; box-sizing: border-box; font: inherit; font-size: var(--slime-text);
+  padding: 10px; border: 1px solid var(--slime-border); border-radius: 6px;
+  background: var(--slime-bg); color: var(--slime-fg); resize: vertical;
+}
+.compose-area textarea[disabled] { background: var(--slime-surface); color: var(--slime-fg-muted); }
+.draft-note { margin: 6px 0 0; font-size: var(--slime-text-small); color: var(--slime-fg-muted); }
+
+.explain-undo-chip {
+  display: inline-flex; gap: 10px; align-items: center; margin-top: 10px;
+  background: var(--slime-notice-bg); border: 1px solid var(--slime-border);
+  border-radius: 999px; padding: 4px 14px; font-size: var(--slime-text-small);
+  color: var(--slime-fg);
+}
+.explain-undo-chip .undo {
+  border: none; background: none; color: var(--slime-accent); cursor: pointer;
+  font-size: var(--slime-text-small); text-decoration: underline;
+  min-height: var(--slime-target-standard);
+}
+.explain-undo-chip .undo[disabled] { color: var(--slime-fg-muted); cursor: not-allowed; }
+
+.confirm-banner, .draft-loss-warning, .plan-rejected {
+  background: var(--slime-warn-bg); border: 1px solid var(--slime-danger);
+  border-radius: 8px; padding: 10px 12px; margin-bottom: 10px;
+  font-size: var(--slime-text); color: var(--slime-warn-fg);
+}
+.confirm-banner { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.confirm-banner button {
+  min-height: var(--slime-target-standard); padding: 6px 14px; border-radius: 6px;
+  border: 1px solid var(--slime-danger-border); background: var(--slime-danger);
+  color: var(--slime-on-accent); cursor: pointer; font-size: var(--slime-text-small);
+}
+.confirm-banner .confirm-dismiss { background: var(--slime-bg); color: var(--slime-danger); }
+.draft-loss-warning { font-weight: 600; }
+.plan-rejected p { margin: 6px 0 0; font-weight: 400; }
+.plan-rejected-detail {
+  margin-top: 8px; font-size: var(--slime-text-small); color: var(--slime-fg-muted);
+}
+.plan-rejected-detail summary { cursor: pointer; }
+.plan-rejected-detail ul { margin: 6px 0 0; padding-left: 18px; }
+
+.degraded-shell {
+  margin: 0 0 10px; padding: 8px 12px; font-size: var(--slime-text-small);
+  background: var(--slime-notice-bg); border: 1px dashed var(--slime-border);
+  border-radius: 8px; color: var(--slime-fg-muted);
+}

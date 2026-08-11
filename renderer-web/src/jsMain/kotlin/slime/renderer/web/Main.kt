@@ -362,6 +362,7 @@ private fun syncToggles(demoContext: JsonObject) {
         "toggle-eyesbusy" to "eyesBusy", "toggle-loud" to "loud",
         "toggle-weatherstep" to "checkingWeather", "toggle-risk" to "highRisk",
         "toggle-lock" to "layoutLock", "toggle-evalform" to "evaluationForm",
+        "toggle-bigtargets" to "bigTargets", "toggle-fixed" to "fixedLayout",
     )
     for ((id, key) in map) {
         val checked = demoContext.str(key)?.toBooleanStrictOrNull() ?: continue
@@ -422,6 +423,8 @@ fun main() {
     bindToggle("toggle-risk", "slime.user.setting", "highRisk")
     bindToggle("toggle-lock", "slime.user.setting", "layoutLock")
     bindToggle("toggle-evalform", "slime.user.setting", "evaluationForm")
+    bindToggle("toggle-bigtargets", "slime.user.setting", "bigTargets")
+    bindToggle("toggle-fixed", "slime.user.setting", "fixedLayout")
 
     // 하트비트 중단은 채널 상태와 별개다 — 연결은 살아 있는데 탭이 잠든 상황을 만든다
     (document.getElementById("toggle-sleep") as? HTMLInputElement)?.addEventListener("change", { event ->

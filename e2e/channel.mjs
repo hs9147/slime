@@ -154,14 +154,17 @@ async function run(page) {
   await page.waitForTimeout(600);
 
   // 5-3. 정책이 변경을 막아도 하던 화면은 남는다.
-  await page.locator('#toggle-lock').check();
+  //      판단이 불확실한 고위험 변경은 보류된다 — 실제로 차단이 나는 조합이다.
+  await page.locator('#toggle-risk').check();
   await page.waitForTimeout(700);
   await page.locator('#toggle-walking').check();
+  await page.locator('#toggle-uncertain').check();
   await page.waitForSelector('#app .blocked-notice', { timeout: 5_000 });
   check('막혀도 하던 화면이 남는다', (await page.locator('#app .ui-plan').count()) === 1);
-  check('막힌 이유를 말한다', (await page.textContent('#app .blocked-notice')).includes('레이아웃'));
+  check('막힌 이유를 말한다', (await page.textContent('#app .blocked-notice')).includes('불확실'));
+  await page.locator('#toggle-uncertain').uncheck();
   await page.locator('#toggle-walking').uncheck();
-  await page.locator('#toggle-lock').uncheck();
+  await page.locator('#toggle-risk').uncheck();
   await page.waitForTimeout(700);
 
   // 6. 다른 기기가 가져가면 조작이 막히고 되찾을 길이 제시된다.
@@ -177,6 +180,56 @@ async function run(page) {
   await page.locator('#app [data-takeover]').first().click();
   await page.waitForSelector('#app .semantic-action');
   check('되찾으면 다시 조작 가능', await page.locator('#app .semantic-action').first().isEnabled());
+
+  // 6-1. 표면 특성은 렌더러가 스스로 파악한다 — 계획이 관여하지 않는 층이다.
+  //      스타일을 함께 내보내지 않으면 계획이 정한 등급이 아무 효과가 없다.
+  const probe = async (opts) => {
+    const ctx = await page.context().browser().newContext(opts);
+    const q = await ctx.newPage();
+    await q.goto(`${BASE}/index.html`);
+    await q.waitForSelector('#app .semantic-action');
+    const out = await q.evaluate(() => {
+      const e = document.querySelector('#app .semantic-action');
+      return {
+        h: Math.round(e.getBoundingClientRect().height),
+        bg: getComputedStyle(e).backgroundColor,
+        body: getComputedStyle(document.body).backgroundColor,
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+      };
+    });
+    await ctx.close();
+    return out;
+  };
+  const mouse = await probe({ viewport: { width: 1280, height: 900 } });
+  const touch = await probe({ viewport: { width: 1280, height: 900 }, hasTouch: true, isMobile: true });
+  const dark = await probe({ colorScheme: 'dark' });
+  const narrow = await probe({ viewport: { width: 375, height: 812 } });
+
+  check('기본 목표가 44px 이상', mouse.h >= 44, `${mouse.h}px`);
+  check('터치 표면은 더 크게 잡는다', touch.h > mouse.h, `${mouse.h} → ${touch.h}`);
+  check('다크 모드를 스스로 따른다', dark.bg !== mouse.bg && dark.body !== 'rgb(255, 255, 255)', dark.body);
+  check('좁은 화면에서 가로 스크롤이 없다', !narrow.overflow);
+
+  // 6-2. 사용자가 화면을 고정하면 맥락 적응이 멈추되, 보호는 그대로다.
+  await page.locator('#toggle-fixed').check();
+  await page.waitForTimeout(700);
+  await page.locator('#toggle-walking').check();
+  // 밀도는 고정 상태에서 이미 standard다 — 그것을 기다리면 걷기 재계획 전에 끝난다.
+  // 이번 변경으로 실제로 달라지는 것(설명)을 기다려야 경쟁이 없다.
+  await page.locator('#app .explanation', { hasText: '고정 설정' }).waitFor({ timeout: 5_000 });
+  check('고정 중임을 말한다', true);
+  check(
+    '고정하면 맥락이 밀도를 못 바꾼다',
+    (await page.getAttribute('#app section[data-component-id="optionComparison"]', 'data-density'))
+      === 'standard',
+  );
+  await page.locator('#toggle-bystander').check();
+  await page.waitForSelector('#app .pattern-privacyveil', { timeout: 5_000 });
+  check('고정이 프라이버시 보호를 끄지 않는다', true);
+  await page.locator('#toggle-bystander').uncheck();
+  await page.locator('#toggle-walking').uncheck();
+  await page.locator('#toggle-fixed').uncheck();
+  await page.waitForTimeout(700);
 
   // 7. 보관하지 않는 표면: 하트비트가 끊기면 만료 전에 알린다
   await page.locator('#toggle-evalform').check();

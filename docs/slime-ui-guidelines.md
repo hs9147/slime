@@ -35,7 +35,8 @@
 
 실무적 함의:
 
-- **접근성 설정은 맥락 최적화를 이긴다.** 사용자가 레이아웃 고정을 켰다면, 걷고 있다는 판단이 아무리 정확해도 재배치·밀도 변경은 일어나지 않는다. 이 경우 UI는 바뀌지 않고 **기존 화면이 그대로 유지된다** — 빈 화면이나 오류가 아니다 **[구현]**.
+- **접근성 설정은 맥락 최적화를 이긴다.** 사용자가 레이아웃 고정을 켰다면, 걷고 있다는 판단이 아무리 정확해도 재배치·밀도 변경은 일어나지 않는다. **다만 형태만 멈추고 내용은 계속 온다** — 적응하지 않은 형태를 후보에 넣어 새 내용이 그 형태로 도착한다 **[구현]**. 잠금이 적응을 거부하기만 하던 때에는 후보가 모두 막혀 새 내용조차 오지 않았는데, 사용자가 요구한 것은 "형태를 바꾸지 마라"이지 "아무것도 보여주지 마라"가 아니다.
+- **고정은 취향이고 가림·확인은 보호다 [구현].** 고정 설정(`userSettings.adaptation: fixed`)과 레이아웃 잠금은 **맥락 최적화만** 멈춘다. 프라이버시 가림, 확인 요구, 표면 제약은 그대로다 — 표면이 감당하지 못하는 것은 취향의 문제가 아니므로 고정이 손목에 상세를 밀어 넣지 못한다.
 - **"더 나은 배치"는 가장 약한 근거다.** 미적 개선만을 이유로 사용자가 익힌 위치를 바꾸지 않는다.
 - **에이전트의 선호는 구속력이 없다.** `preferredPresentation`은 제안일 뿐이며 최종 형태는 정책 게이트를 통과한 결과다 **[구현]**.
 
@@ -168,7 +169,7 @@
 |---|---|---|
 | **적용(Apply)** | 저위험·가역적 | 즉시 전환 + Explain & Undo 칩 **[구현]** |
 | **제안(Propose)** | 중·고위험, 또는 큰 변화 | 승인 배너 표시, **승인 전까지 행동 비활성**. 응답이 없으면 현상 유지 **[구현]** |
-| **차단(Blocked)** | 안전·접근성·프라이버시 위반 | **기존 UI를 그대로 유지**하고 필요 시 이유를 알림. 화면을 비우지 않는다 **[구현]** |
+| **차단(Blocked)** | 적응하지 않은 형태마저 막힐 때 (긴급, 저신뢰 고위험 등) | **기존 UI를 그대로 유지**하고 이유를 얹는다. 화면을 비우지 않는다 **[구현]**. 레이아웃 잠금만으로는 더 이상 여기 오지 않는다 — 형태를 고정한 계획이 나간다 |
 | **복귀(Rollback)** | 오류·성능 저하·사용자 취소 | 직전 스냅샷으로 되돌림 **[구현]** |
 
 **전환 안정성 [구현]:** 적응 후 최소 3초간은 다시 바뀌지 않는다. 센서 값이 경계에서 흔들려도 화면이 진동하지 않도록 하기 위한 최소 유지 시간이다.
@@ -284,6 +285,10 @@
 | 미전송 입력의 운명 공개 | `PlanGuard` (composeField ↔ draft), `HtmlRenderer.composeArea` | `PlanGuardTest`, `HtmlRendererTest` |
 | 초안 저장·유실 경고 시점 | `DraftCheckpoint.decide` / `shouldWarnOfLoss` | `DraftCheckpointTest`, `ChannelProtocolTest` |
 | 입력 정밀도 → 목표 크기 | `ContextRule.precisionCost` → `ContextModel.targetFor` → `PlanComponent.targetSize` | `ContextModelTest`, `VariantPlannerTest`, `HtmlRendererTest` |
+| 사용자 설정이 상황 추정을 이긴다 | `VariantPlanner.targetSize` (`userSettings.targetSize`) | `VariantPlannerTest` |
+| 화면 고정/가변 선택 | `VariantPlanner.isFixed` (`userSettings.adaptation`) — 맥락만 멈추고 보호·표면 제약은 그대로 | `VariantPlannerTest`, `e2e/channel.mjs` |
+| 목표 크기 변경도 게이트를 지난다 | `targetChange` 적응 어휘 + `acc.layout-stability` | `VariantPlannerTest` |
+| 표면 특성 자동 감지 | `slime-renderer.css` — `pointer: coarse`, `prefers-color-scheme`, `prefers-contrast`, 좁은 화면 | `e2e/channel.mjs` |
 
 ## 13. 열린 항목
 

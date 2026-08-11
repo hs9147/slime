@@ -197,7 +197,7 @@ class ChannelProtocolTest {
     }
 
     @Test
-    fun accessibilityLockWhileWalkingBlocksInsteadOfDegrading() = hubTest {
+    fun accessibilityLockWhileWalkingKeepsTheFormAndKeepsSending() = hubTest {
         expectContextThenPlan()
 
         sendEnvelope("slime.user.setting", buildJsonObject {
@@ -208,9 +208,13 @@ class ChannelProtocolTest {
         sendEnvelope("slime.context.fact", buildJsonObject {
             put("walking", JsonPrimitive(true))
         }, id = "c2")
-        val (_, blocked) = expectContextThenPlan()
-        assertEquals("slime.ui-blocked", blocked.type, "접근성 잠금이 맥락 최적화를 이긴다")
-        assertTrue("레이아웃 고정" in blocked.obj().str("explanations")!!)
+        val (_, plan) = expectContextThenPlan()
+        assertEquals("slime.ui-plan", plan.type, "잠금은 형태를 멈추지 내용을 멈추지 않는다")
+        assertEquals("standard", plan.firstComponentDensity(), "접근성 잠금이 맥락 최적화를 이긴다")
+        assertEquals(
+            "레이아웃 고정 설정에 따라 화면 구성을 그대로 둡니다",
+            plan.obj()["adaptation"]!!.jsonObject.str("explanation"),
+        )
     }
 
     @Test
