@@ -96,6 +96,8 @@ private data class DemoContext(
     val evaluationForm: Boolean = false,
     /** 사용자가 정한 목표 크기. 상황 추정을 이긴다. */
     val bigTargets: Boolean = false,
+    /** 형태 고정 — 맥락 최적화를 멈춘다. 보호(가림·확인)와 표면 제약은 그대로다. */
+    val fixedLayout: Boolean = false,
 )
 
 /** 연결 하나의 데모 상태. 프로덕션에서는 Context Graph·User Settings가 대신한다. */
@@ -349,6 +351,8 @@ private fun Session.planRequest(): PlanRequest = run {
             put("layoutStabilityLock", context.layoutLock)
             // 사용자가 정했으면 상황 추정보다 앞선다 — 없으면 아예 넣지 않는다
             if (context.bigTargets) put("targetSize", "large")
+            // 계약의 adaptationLevel 어휘를 그대로 쓴다 — 기본은 가변이므로 넣지 않는다
+            if (context.fixedLayout) put("adaptation", "fixed")
         },
         trigger = if (context.walking) "context:mobility" else "demo:init",
         // 되돌릴 자리의 실제 id. 이 토큰으로 돌아온다.
@@ -408,6 +412,7 @@ fun Application.slimeHub(webDist: String?) {
                                 put("layoutLock", JsonPrimitive(c.layoutLock))
                                 put("evaluationForm", JsonPrimitive(c.evaluationForm))
                                 put("bigTargets", JsonPrimitive(c.bigTargets))
+                                put("fixedLayout", JsonPrimitive(c.fixedLayout))
                             })
                             session.focusToRestore?.let { put("restoreFocus", JsonPrimitive(it)) }
                         },
@@ -494,6 +499,7 @@ fun Application.slimeHub(webDist: String?) {
                         data?.bool("layoutLock")?.let { c = c.copy(layoutLock = it) }
                         data?.bool("evaluationForm")?.let { c = c.copy(evaluationForm = it) }
                         data?.bool("bigTargets")?.let { c = c.copy(bigTargets = it) }
+                        data?.bool("fixedLayout")?.let { c = c.copy(fixedLayout = it) }
                         session.context = c
                         // 소유권 이전은 맥락이 아니다 — 되돌리기 대상에 넣지 않는다
                         data?.bool("observing")?.let { session.setObserving(it) }

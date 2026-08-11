@@ -207,6 +207,24 @@ async function run(page) {
   check('다크 모드를 스스로 따른다', dark.bg !== mouse.bg && dark.body !== 'rgb(255, 255, 255)', dark.body);
   check('좁은 화면에서 가로 스크롤이 없다', !narrow.overflow);
 
+  // 6-2. 사용자가 화면을 고정하면 맥락 적응이 멈추되, 보호는 그대로다.
+  await page.locator('#toggle-fixed').check();
+  await page.waitForTimeout(700);
+  await page.locator('#toggle-walking').check();
+  await page.waitForSelector('#app [data-density="standard"]', { timeout: 5_000 });
+  check('고정하면 맥락이 밀도를 못 바꾼다', true);
+  check(
+    '고정 중임을 말한다',
+    (await page.textContent('#app .explanation')).includes('고정 설정'),
+  );
+  await page.locator('#toggle-bystander').check();
+  await page.waitForSelector('#app .pattern-privacyveil', { timeout: 5_000 });
+  check('고정이 프라이버시 보호를 끄지 않는다', true);
+  await page.locator('#toggle-bystander').uncheck();
+  await page.locator('#toggle-walking').uncheck();
+  await page.locator('#toggle-fixed').uncheck();
+  await page.waitForTimeout(700);
+
   // 7. 보관하지 않는 표면: 하트비트가 끊기면 만료 전에 알린다
   await page.locator('#toggle-evalform').check();
   await page.waitForTimeout(500);

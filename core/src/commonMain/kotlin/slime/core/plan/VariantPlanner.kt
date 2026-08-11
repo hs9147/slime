@@ -119,18 +119,45 @@ class VariantPlanner(
      * 앞선 후보가 정책에 막히면 다음으로 물러난다.
      */
     private fun candidates(request: PlanRequest, cap: Cap, effect: ContextEffect): List<Variant> {
-        val densities = candidateDensities(request.proposal.preferredDensity, cap.density)
+        val fixed = isFixed(request)
+        val preferred = request.proposal.preferredDensity
+        val adapted = candidateDensities(preferred, cap.density)
+        // 고정이면 **적응하지 않은 형태가 첫 후보**다. 막히면 적응 후보로 물러난다 —
+        // 사용자가 고른 고정이 안전·법규 규칙까지 이기지는 않는다.
+        // 고정은 **맥락 상한만** 무시한다. 표면 상한은 사실이므로 손목에 상세를 밀어 넣지 않는다.
+        val unadapted = if (preferred.ordinal > cap.surface.ordinal) cap.surface else preferred
+        val densities = if (fixed) (listOf(unadapted) + adapted).distinct() else adapted
+
         // 민감 콘텐츠가 있으면 "가린 변형"도 후보에 넣는다. 그대로 보여주기가 막혔을 때
         // 전부 포기(Blocked)하는 대신 가리고 작업을 이어가게 하기 위해서다 (PrivacyVeil).
+        // 가림은 맥락 최적화가 아니라 프라이버시 보호이므로 고정의 대상이 아니다.
         val veils = if (hasSensitiveContent(request)) listOf(false, true) else listOf(false)
-        val modalities = context.modalityCandidates(effect, request.proposal.allowedModalities)
+
+        val adaptedModalities = context.modalityCandidates(effect, request.proposal.allowedModalities)
             .ifEmpty { listOf(Modality.VISUAL) }
+        val modalities = if (fixed && Modality.VISUAL in request.proposal.allowedModalities) {
+            (listOf(Modality.VISUAL) + adaptedModalities).distinct()
+        } else {
+            adaptedModalities
+        }
 
         val target = targetSize(request, effect)
         return densities.flatMap { d ->
             veils.flatMap { v -> modalities.map { m -> Variant(d, v, m, target) } }
         }
     }
+
+    /**
+     * 사용자가 형태 고정을 골랐는가 (`userSettings.adaptation`).
+     *
+     * 계약의 `adaptationLevel` 어휘를 그대로 쓴다 — 컴포넌트가 선언하는 상한과 같은 말로
+     * 사용자가 자기 상한을 정하는 것이다. 기본은 가변(`fluid`)이다.
+     *
+     * 고정은 **맥락 최적화만** 멈춘다. 프라이버시 가림, 확인 요구, 표면 제약은 그대로다 —
+     * 그것들은 취향이 아니라 보호이기 때문이다.
+     */
+    private fun isFixed(request: PlanRequest): Boolean =
+        request.userSettings["adaptation"] == "fixed"
 
     /**
      * 목표 크기 결정 — **사용자 설정이 상황 추정을 이긴다.**
@@ -140,8 +167,10 @@ class VariantPlanner(
      */
     private fun targetSize(request: PlanRequest, effect: ContextEffect): TargetSize {
         val chosen = request.userSettings["targetSize"] as? String
-        return TargetSize.entries.firstOrNull { it.wire == chosen }
-            ?: context.targetFor(effect.precisionLoad)
+        TargetSize.entries.firstOrNull { it.wire == chosen }?.let { return it }
+        // 형태를 고정한 사용자에게 상황을 근거로 버튼 크기를 바꾸지 않는다
+        if (isFixed(request)) return TargetSize.STANDARD
+        return context.targetFor(effect.precisionLoad)
     }
 
     /**
@@ -150,7 +179,12 @@ class VariantPlanner(
      * `basis`가 있으면 이 계획이 **추정에 근거해** 형태를 바꿨다는 뜻이며,
      * 사용자에게 추정임을 알려야 한다 (ConfidenceBadge, HIG §9).
      */
-    private data class Cap(val density: Density, val basis: Contribution?)
+    private data class Cap(
+        val density: Density,
+        val basis: Contribution?,
+        /** 표면이 물리적으로 감당하는 상한. **사실이므로 고정도 이것을 넘지 못한다.** */
+        val surface: Density,
+    )
 
     private fun densityCap(request: PlanRequest, effect: ContextEffect): Cap {
         // 표면 제약은 사실이지 추정이 아니다 — 배지의 근거가 될 수 없다.
@@ -166,7 +200,7 @@ class VariantPlanner(
         val baseline = minOf(surfaceCap.ordinal, request.proposal.preferredDensity.ordinal)
         val basis = if (attentionCap.ordinal < baseline) effect.dominant else null
 
-        return Cap(effective, basis)
+        return Cap(effective, basis, surfaceCap)
     }
 
     private fun candidateDensities(preferred: Density, cap: Density): List<Density> {
@@ -418,6 +452,10 @@ class VariantPlanner(
                     "$means${KoreanParticle.ro(means)} 안내합니다"
                 }
             }
+            // 고정 때문에 적응을 멈춘 것이라면 그 사실을 먼저 말한다. 뒤로 밀면
+            // "걷는 중으로 보여 표준으로 표시합니다"처럼 바뀌지 않은 것을 바꿨다고 말하게 된다.
+            isFixed(request) && contextWantedChange(request, cap, effect) ->
+                "고정 설정에 따라 화면 구성을 그대로 둡니다"
             // 어느 맥락이 상한을 정했는지 그 맥락의 표현으로 설명한다
             basis != null -> {
                 val situation = basis.rule.situation
@@ -446,6 +484,17 @@ class VariantPlanner(
             else -> "요청된 구성으로 표시합니다"
         }
     }
+
+    /** 고정이 아니었다면 맥락이 형태를 바꿨을 상황인가. */
+    private fun contextWantedChange(
+        request: PlanRequest,
+        cap: Cap,
+        effect: ContextEffect,
+    ): Boolean =
+        cap.density.ordinal < minOf(cap.surface.ordinal, request.proposal.preferredDensity.ordinal) ||
+            context.targetFor(effect.precisionLoad) != TargetSize.STANDARD ||
+            context.modalityCandidates(effect, request.proposal.allowedModalities)
+                .firstOrNull().let { it != null && it != Modality.VISUAL }
 
     private fun modalityWord(modality: Modality): String = when (modality) {
         Modality.VISUAL -> "화면"

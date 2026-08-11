@@ -390,6 +390,78 @@ class VariantPlannerTest {
     }
 
     @Test
+    fun fixedKeepsThePreferredFormAndStillShowsContent() {
+        // 고정은 "형태를 바꾸지 마라"이지 "아무것도 보여주지 마라"가 아니다
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(
+                defaultTable(),
+                request(
+                    "foldable", facts = listOf(walking),
+                    userSettings = mapOf("adaptation" to "fixed"),
+                ),
+            )
+        ).plan
+        assertEquals(Density.STANDARD, plan.components.first().density, "선호 밀도를 지킨다")
+        assertEquals("고정 설정에 따라 화면 구성을 그대로 둡니다", plan.explanation)
+        assertTrue(plan.components.any { it.pattern == "SemanticAction" }, "내용과 행동은 그대로 온다")
+    }
+
+    @Test
+    fun fluidIsTheDefault() {
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable", facts = listOf(walking)))
+        ).plan
+        assertEquals(Density.SUMMARY, plan.components.first().density)
+    }
+
+    @Test
+    fun fixedDoesNotStopTheTargetFromStayingStandard() {
+        val oneHand = ContextFactView("cf-hand", "handAvailability", "oneHand", 0.9)
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(
+                defaultTable(),
+                request(
+                    "foldable", facts = listOf(oneHand),
+                    userSettings = mapOf("adaptation" to "fixed"),
+                ),
+            )
+        ).plan
+        val actions = plan.components.filter { it.pattern == "SemanticAction" }
+        assertTrue(actions.all { it.targetSize == TargetSize.STANDARD }, "$actions")
+    }
+
+    @Test
+    fun fixedDoesNotDisablePrivacyProtection() {
+        // 고정은 취향이고 가림은 보호다 — 취향이 보호를 끄면 안 된다
+        val bystander = ContextFactView("cf-soc", "socialContext", "bystanderPresent", 0.9)
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(
+                defaultTable(),
+                request(
+                    "foldable", facts = listOf(bystander),
+                    userSettings = mapOf("adaptation" to "fixed"),
+                ),
+            )
+        ).plan
+        assertEquals("PrivacyVeil", plan.components.first().pattern)
+    }
+
+    @Test
+    fun fixedDoesNotPushDetailOntoAWatch() {
+        // 고정은 맥락 상한만 무시한다. 표면이 감당하지 못하는 것은 취향의 문제가 아니다.
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(
+                defaultTable(),
+                request("watch").copy(
+                    proposal = proposal().copy(preferredDensity = Density.DETAIL),
+                    userSettings = mapOf("adaptation" to "fixed"),
+                ),
+            )
+        ).plan
+        assertEquals(Density.SUMMARY, plan.components.first().density, "표면 상한은 사실이다")
+    }
+
+    @Test
     fun handsUnavailableDoesNotPretendBiggerButtonsHelp() {
         // 손을 아예 못 쓰는 상황에 목표를 키우면 보살핀 척만 하게 된다.
         // 필요한 것은 비터치 입력이고, 그것이 없다는 사실이 가려지면 안 된다.

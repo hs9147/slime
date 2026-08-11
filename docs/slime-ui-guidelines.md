@@ -285,6 +285,7 @@
 | 초안 저장·유실 경고 시점 | `DraftCheckpoint.decide` / `shouldWarnOfLoss` | `DraftCheckpointTest`, `ChannelProtocolTest` |
 | 입력 정밀도 → 목표 크기 | `ContextRule.precisionCost` → `ContextModel.targetFor` → `PlanComponent.targetSize` | `ContextModelTest`, `VariantPlannerTest`, `HtmlRendererTest` |
 | 사용자 설정이 상황 추정을 이긴다 | `VariantPlanner.targetSize` (`userSettings.targetSize`) | `VariantPlannerTest` |
+| 화면 고정/가변 선택 | `VariantPlanner.isFixed` (`userSettings.adaptation`) — 맥락만 멈추고 보호·표면 제약은 그대로 | `VariantPlannerTest`, `e2e/channel.mjs` |
 | 목표 크기 변경도 게이트를 지난다 | `targetChange` 적응 어휘 + `acc.layout-stability` | `VariantPlannerTest` |
 | 표면 특성 자동 감지 | `slime-renderer.css` — `pointer: coarse`, `prefers-color-scheme`, `prefers-contrast`, 좁은 화면 | `e2e/channel.mjs` |
 
