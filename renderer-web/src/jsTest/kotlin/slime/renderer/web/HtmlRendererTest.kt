@@ -148,6 +148,39 @@ class HtmlRendererTest {
     }
 
     @Test
+    fun aRejectedPlanTellsTheUserWhatToDoNotWhatBroke() {
+        val stripped = buildJsonObject {
+            plan().filterKeys { it != "policyDecision" }.forEach { (k, v) -> put(k, v) }
+        }
+        val html = HtmlRenderer.render(stripped, interactive)
+        // 사용자에게는 상황과 다음 행동
+        assertTrue("이 화면을 표시할 수 없습니다" in html)
+        assertTrue("다시 시도하거나 다른 기기에서 이어갈 수 있습니다" in html)
+        // 개발자 문장은 낭독되는 자리에서 빠지고 접힌 곳에 남는다
+        val alert = html.substringAfter("""role="alert"""").substringBefore("</div>")
+        assertFalse("policyDecision" in alert, "계약 어휘를 사용자에게 낭독하지 않는다: $alert")
+        assertTrue("plan-rejected-detail" in html, "사유 자체는 개발자를 위해 남는다")
+        assertTrue("policyDecision" in html)
+    }
+
+    @Test
+    fun aBlockedChangeKeepsTheScreenItCouldNotChange() {
+        // 막힌 것은 변경이지 화면이 아니다 — 지우면 사용자는 하던 일을 잃는다
+        val html = HtmlRenderer.render(
+            plan(),
+            RenderContext("device:web.a", "interactive", blockedExplanation = "레이아웃 고정"),
+        )
+        assertTrue("blocked-notice" in html)
+        assertTrue("화면을 그대로 둡니다" in html)
+        assertTrue("레이아웃 고정" in html)
+        // 있던 화면은 그대로 있다
+        assertTrue("여행 일정 후보 비교" in html)
+        assertTrue("semantic-action" in html)
+        // 놀라게 하는 자리가 아니다 — 조용히 알린다
+        assertTrue(Regex("""blocked-notice"[^>]*aria-live="polite"""").containsMatchIn(html))
+    }
+
+    @Test
     fun planForAnotherDeviceIsRejected() {
         val html = HtmlRenderer.render(plan(), RenderContext("device:web.b", "interactive"))
         assertTrue("plan-rejected" in html)
@@ -343,6 +376,20 @@ class HtmlRendererTest {
             Regex("""<textarea[^>]*\sdisabled""").containsMatchIn(html),
             "다른 기기가 쥔 작업에 글을 쓰면 어디로도 가지 않는다: $html",
         )
+    }
+
+    @Test
+    fun oneHandedUseEnlargesTheActualButton() {
+        // 계획이 등급을 정하고 표면이 치수를 정한다 — 등급이 화면까지 닿는지 본다
+        val oneHand = plan(facts = listOf(ContextFactView("cf-hand", "handAvailability", "oneHand", 0.9)))
+        val html = HtmlRenderer.render(oneHand, interactive)
+        assertTrue("""data-target="large"""" in html, html)
+        assertTrue("누르는 자리를 크게 했습니다" in html, "이유 없이 커지면 사용자는 영문을 모른다")
+    }
+
+    @Test
+    fun aSteadyHandGetsTheStandardButton() {
+        assertTrue("""data-target="standard"""" in HtmlRenderer.render(plan(), interactive))
     }
 
     @Test

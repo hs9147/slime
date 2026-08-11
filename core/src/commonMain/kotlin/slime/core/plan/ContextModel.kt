@@ -21,6 +21,17 @@ data class ContextRule(
     /** 출력 수단별 적합도 변화. 음수면 그 수단이 상황에 맞지 않게 된다. */
     val modalityShift: Map<Modality, Double> = emptyMap(),
     /**
+     * 입력 정밀도 예산 소모(0~1). 누적되어 조작 목표의 최소 크기를 정한다.
+     *
+     * 앞의 두 축이 **보여주는 방식**을 정하는 데 비해 이 축은 **받는 방식**을 정한다.
+     * 두 축만 있으면 한 손으로 걸으며 쓰는 사용자에게 정보량은 줄여 주면서 버튼은
+     * 그대로 두게 된다 — 정작 누르기 어려워진 쪽을 손대지 않는 것이다.
+     *
+     * 주의 비용과 별개다: 시끄러운 곳은 주의를 뺏지만 손끝을 흔들지는 않고,
+     * 걷기는 둘 다 한다.
+     */
+    val precisionCost: Double = 0.0,
+    /**
      * 설명 문구에 쓰이는 상황 표현. 조사는 문장을 만들 때 붙인다.
      * 예: "걷는 중" → "걷는 중으로 보여 요약으로 표시합니다"
      */
@@ -33,12 +44,19 @@ data class ContextEffect(
     val attentionLoad: Double,
     /** 수단별 적합도. 1.0이 기본이며 상황에 따라 내려간다. */
     val modalityFitness: Map<Modality, Double>,
+    /** 입력 정밀도 부담. 높을수록 조작 목표를 크게 잡아야 한다. */
+    val precisionLoad: Double,
     val contributions: List<Contribution>,
 ) {
     /** 밀도 변경의 설명은 주의 예산에 가장 크게 기여한 맥락으로 한다 — 나열하면 읽히지 않는다. */
     val dominant: Contribution?
         get() = contributions.filter { it.rule.attentionCost > 0 }
             .maxByOrNull { it.rule.attentionCost }
+
+    /** 목표 크기 변경의 설명은 정밀도를 가장 크게 깎은 맥락으로 한다. */
+    val dominantForInput: Contribution?
+        get() = contributions.filter { it.rule.precisionCost > 0 }
+            .maxByOrNull { it.rule.precisionCost }
 
     /** 수단 변경의 설명은 그 수단을 가장 크게 깎은 맥락으로 한다. */
     fun dominantFor(modality: Modality): Contribution? =
@@ -61,7 +79,8 @@ class ContextModel(private val rules: List<ContextRule>) {
             val shift = contributions.sumOf { it.rule.modalityShift[modality] ?: 0.0 }
             (1.0 + shift).coerceIn(0.0, 1.0)
         }
-        return ContextEffect(load, fitness, contributions)
+        val precision = contributions.sumOf { it.rule.precisionCost }.coerceAtMost(1.0)
+        return ContextEffect(load, fitness, precision, contributions)
     }
 
     /** 주의 예산이 줄어든 만큼 정보 밀도의 상한을 낮춘다. */
@@ -70,6 +89,10 @@ class ContextModel(private val rules: List<ContextRule>) {
         load >= MODERATE -> Density.STANDARD
         else -> Density.DETAIL
     }
+
+    /** 정밀도가 떨어진 만큼 조작 목표의 하한을 올린다. */
+    fun targetFor(precisionLoad: Double): TargetSize =
+        if (precisionLoad >= COARSE) TargetSize.LARGE else TargetSize.STANDARD
 
     /**
      * 출력 수단 후보. 적합도 순이되 **시각이 기본**이다.
@@ -98,6 +121,9 @@ class ContextModel(private val rules: List<ContextRule>) {
         const val MODERATE = 0.3
         const val SWITCH_MARGIN = 0.4
 
+        /** 이 이상 정밀도가 깎이면 목표를 크게 잡는다. */
+        const val COARSE = 0.3
+
         /**
          * 1차 검증 대상 축. 값은 파일럿에서 보정할 초기 추정치다
          * (아키텍처 §9 성능 예산과 같은 성격).
@@ -105,21 +131,24 @@ class ContextModel(private val rules: List<ContextRule>) {
         val DEFAULT = ContextModel(
             listOf(
                 ContextRule(
-                    "mobility", "running", attentionCost = 0.9,
+                    "mobility", "running", attentionCost = 0.9, precisionCost = 0.8,
                     modalityShift = mapOf(Modality.VISUAL to -0.5),
                     situation = "뛰는 중",
                 ),
                 ContextRule(
-                    "mobility", "walking", attentionCost = 0.6,
+                    "mobility", "walking", attentionCost = 0.6, precisionCost = 0.4,
                     modalityShift = mapOf(Modality.VISUAL to -0.2),
                     situation = "걷는 중",
                 ),
+                // 손을 아예 못 쓰면 목표를 키워도 소용없다 — 필요한 것은 비터치 입력이고
+                // 그것이 아직 없다. 크게 만들어 보살핀 척하지 않는다 (질의서 Q5).
                 ContextRule(
                     "handAvailability", "none", minConfidence = 0.7, attentionCost = 0.7,
                     situation = "손을 쓸 수 없는 상태",
                 ),
                 ContextRule(
                     "handAvailability", "oneHand", minConfidence = 0.7, attentionCost = 0.3,
+                    precisionCost = 0.4,
                     situation = "한 손만 쓸 수 있는 상태",
                 ),
                 ContextRule(
@@ -128,7 +157,9 @@ class ContextModel(private val rules: List<ContextRule>) {
                 ),
                 // 화면을 볼 수 없으면 정보량이 아니라 전달 수단을 바꿔야 한다
                 ContextRule(
+                    // 조준할 수 없으면 목표가 커야 한다 — 안 보고 누르는 상황이다
                     "gazeAvailability", "unavailable", minConfidence = 0.7, attentionCost = 0.2,
+                    precisionCost = 0.5,
                     modalityShift = mapOf(Modality.VISUAL to -0.9),
                     situation = "화면을 볼 수 없는 상태",
                 ),

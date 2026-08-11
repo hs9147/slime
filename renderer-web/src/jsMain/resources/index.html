@@ -31,6 +31,8 @@
     border: 1px solid #2f6fa7; background: #3b82c4; color: #fff; font-size: 13px; cursor: pointer; }
   .semantic-action[disabled] { background: #c6cdd6; border-color: #b2bac4; cursor: not-allowed; }
   .semantic-action[data-risk="high"] { background: #b3423a; border-color: #93332d; }
+  /* 입력 정밀도가 깎인 상황 — 목표를 키운다. 등급은 계획이, 치수는 표면이 정한다 */
+  .semantic-action[data-target="large"] { min-height: 48px; padding: 12px 24px; font-size: 15px; }
 
   .modality-notice { display: inline-block; margin: 0 0 10px; padding: 3px 10px; font-size: 11px;
     background: #e8f3ec; border: 1px solid #a9cdb8; border-radius: 999px; color: #2f5d43; }
@@ -75,9 +77,15 @@
   .observe-notice .takeover { padding: 5px 12px; border-radius: 6px; border: 1px solid #2f6fa7;
     background: #fff; color: #2f6fa7; cursor: pointer; font-size: 12px; }
 
+  .blocked-notice { background: #eef1f5; border: 1px dashed #b2bac4; border-radius: 8px;
+    padding: 9px 12px; margin-bottom: 10px; font-size: 12px; color: #45505e; }
+
   .plan-rejected { background: #fdecec; border: 1px solid #e5b5b1; border-radius: 8px;
     padding: 12px 14px; font-size: 13px; }
-  .plan-rejected ul { margin: 6px 0 0; padding-left: 18px; }
+  .plan-rejected p { margin: 6px 0 0; }
+  .plan-rejected-detail { margin-top: 8px; font-size: 12px; color: #5b6472; }
+  .plan-rejected-detail summary { cursor: pointer; }
+  .plan-rejected-detail ul { margin: 6px 0 0; padding-left: 18px; }
 
   #stage h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em;
     color: #5b6472; margin: 0 0 8px; }

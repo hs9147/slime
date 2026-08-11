@@ -200,7 +200,7 @@ class VariantPlanner(
             modality = variant.modality,
             components = renderComponents(
                 request.proposal, request.target.surface, variant.density, variant.veiled,
-                request.activeNode,
+                request.activeNode, context.targetFor(effect.precisionLoad),
             ) + confidenceBadge(cap.basis),
             trigger = request.trigger,
             explanation = explanation(request, variant, cap, effect),
@@ -223,6 +223,7 @@ class VariantPlanner(
         density: Density,
         veiled: Boolean,
         activeNode: String?,
+        targetSize: TargetSize,
     ): List<PlanComponent> {
         val components = mutableListOf<PlanComponent>()
         // 에이전트가 늘어도 손목이 넓어지지는 않는다. 표면이 감당할 만큼만 싣되,
@@ -285,6 +286,7 @@ class VariantPlanner(
                     pattern = "SemanticAction",
                     implementation = "button",
                     actionId = "act.reveal",
+                    targetSize = targetSize,
                     risk = c.risk,
                     accessibility = Accessibility(name = "가린 내용 보기"),
                 )
@@ -301,6 +303,7 @@ class VariantPlanner(
                     pattern = "SemanticAction",
                     implementation = "button",
                     actionId = "act.$action",
+                    targetSize = targetSize,
                     risk = c.risk,
                     accessibility = Accessibility(name = c.actionLabels[action] ?: action),
                 )
@@ -403,6 +406,17 @@ class VariantPlanner(
             }
             variant.density != request.proposal.preferredDensity ->
                 "화면 특성에 맞춰 표시 밀도를 조정했습니다"
+            // 목표 크기만 바뀐 경우도 자동 변경이다. 설명 없이 버튼이 커지면
+            // 사용자는 이유를 모른 채 화면이 달라진 것을 본다 (약속 2).
+            // 밀도·수단이 함께 바뀐 경우에는 그쪽 설명이 이미 같은 상황을 말한다.
+            context.targetFor(effect.precisionLoad) == TargetSize.LARGE -> {
+                val situation = effect.dominantForInput?.rule?.situation
+                if (situation != null) {
+                    "$situation${KoreanParticle.ro(situation)} 보여 누르는 자리를 크게 했습니다"
+                } else {
+                    "누르는 자리를 크게 했습니다"
+                }
+            }
             else -> "요청된 구성으로 표시합니다"
         }
     }

@@ -53,6 +53,12 @@ private object ClientState {
     var lastEditAt: Double = 0.0
     var lastFlushAt: Double = 0.0
     var lossWarned: Boolean = false
+
+    /** 마지막으로 낭독한 계획. 재렌더마다 다시 읽으면 소음이다. */
+    var spokenPlanId: String? = null
+
+    /** 정책이 변경을 막았을 때의 설명. 화면은 그대로 두고 이것만 얹는다. */
+    var blockedExplanation: String? = null
 }
 
 private lateinit var channel: EnvelopeChannel
@@ -104,6 +110,7 @@ private fun renderCurrent() {
         RenderContext(
             DEVICE, ClientState.grant, ClientState.confirmed, ClientState.connected,
             draftLossImminent = ClientState.lossWarned,
+            blockedExplanation = ClientState.blockedExplanation,
         ),
     )
     adoptComposeField(app)
@@ -180,11 +187,18 @@ private fun wire(app: HTMLElement) {
             send("slime.user.action", buildJsonObject { put("actionId", JsonPrimitive(actionId)) })
         })
     }
-    (app.querySelector(".undo") as? HTMLElement)?.addEventListener("click", {
-        log("Undo 요청 전송")
-        send("slime.user.override", buildJsonObject { put("action", JsonPrimitive("undo")) })
-        (document.getElementById("toggle-walking") as? HTMLInputElement)?.checked = false
-    })
+    (app.querySelector(".undo") as? HTMLElement)?.let { undo ->
+        undo.addEventListener("click", {
+            // 계획이 실어 보낸 복귀 토큰을 그대로 돌려준다. 이것을 보내지 않으면
+            // Hub는 어느 자리로 돌아갈지 알 수 없고, 되돌리기가 짐작이 된다.
+            val token = undo.getAttribute("data-revert")
+            log("Undo 요청 전송: $token")
+            send("slime.user.override", buildJsonObject {
+                put("action", JsonPrimitive("undo"))
+                token?.let { put("revertToken", JsonPrimitive(it)) }
+            })
+        })
+    }
     (app.querySelector("[data-takeover]") as? HTMLElement)?.addEventListener("click", {
         log("가져오기 요청 전송")
         send("slime.user.override", buildJsonObject { put("action", JsonPrimitive("takeover")) })
@@ -248,6 +262,7 @@ private fun onEnvelope(envelope: Envelope) {
             ClientState.grant = data?.str("grant") ?: ClientState.grant
             ClientState.confirmed = data?.str("confirmed")?.toBooleanStrictOrNull() ?: false
             ClientState.leaseUntil = data?.str("leaseUntil")?.toDoubleOrNull()
+            (data?.get("demoContext") as? JsonObject)?.let(::syncToggles)
             data?.str("restoreFocus")?.let {
                 ClientState.pendingFocus = it
                 log("인계된 초점 복귀: $it")
@@ -262,8 +277,12 @@ private fun onEnvelope(envelope: Envelope) {
                 }
                 DEVICE -> {
                     ClientState.currentPlan = data
+                    // 새 계획이 왔다는 것은 더 이상 막혀 있지 않다는 뜻이다
+                    ClientState.blockedExplanation = null
                     log("계획 수신: ${data.str("planId")}")
                     renderCurrent()
+                    // 수단이 음성이면 실제로 읽는다 — 표시만 하고 말하지 않으면 거짓말이다
+                    speakIfPlanned(data)
                 }
             }
         }
@@ -274,12 +293,79 @@ private fun onEnvelope(envelope: Envelope) {
             log("배치 수신: $roles")
         }
         "slime.ui-blocked" -> {
-            ClientState.currentPlan = null
-            val app = document.getElementById("app") as? HTMLElement
-            app?.innerHTML = """<div class="plan-rejected" role="alert">""" +
-                "<strong>정책 차단 — 기존 UI 유지</strong><p>${data?.str("explanations") ?: ""}</p></div>"
-            log("차단 수신")
+            // 계획을 버리지 않는다. 막혔다는 것은 새 계획이 없다는 뜻이지
+            // 있던 화면을 지울 이유가 아니다 — 지우면 사용자는 하던 일을 잃는다.
+            ClientState.blockedExplanation = data?.str("explanations") ?: ""
+            log("차단 수신 — 화면 유지")
+            if (ClientState.currentPlan != null) {
+                renderCurrent()
+            } else {
+                // 첫 화면부터 막히면 유지할 것이 없다. 그 사실만 알린다.
+                val app = document.getElementById("app") as? HTMLElement
+                app?.innerHTML = """<div class="blocked-notice" role="status" aria-live="polite">""" +
+                    "아직 표시할 수 있는 화면이 없습니다 — ${ClientState.blockedExplanation}</div>"
+            }
         }
+    }
+}
+
+/**
+ * 계획이 음성 수단을 택했으면 실제로 읽는다.
+ *
+ * 읽지 않으면서 "음성으로 안내 중"이라고 적으면, 화면을 볼 수 없어 수단이 바뀐
+ * 사용자에게 **화면으로** 음성 안내를 알리는 셈이 된다. 계약이 시각 표현을 함께
+ * 요구하므로 내용이 유실되지는 않지만, 문구가 사실이 아니게 된다.
+ *
+ * 같은 계획을 두 번 읽지 않는다 — 재렌더마다 반복하면 소음이다.
+ */
+private fun speakIfPlanned(plan: JsonObject) {
+    val modality = plan.str("modality") ?: "visual"
+    val planId = plan.str("planId")
+    if (modality != "speech" || planId == ClientState.spokenPlanId) return
+    ClientState.spokenPlanId = planId
+
+    val lines = (plan["components"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+        .mapNotNull { it as? JsonObject }
+        .flatMap { c ->
+            (c["text"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+                .mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }
+        }
+    if (lines.isEmpty()) return
+
+    val synth = window.asDynamic().speechSynthesis
+    if (synth == null || synth == undefined) {
+        log("이 브라우저는 음성 합성을 지원하지 않는다 — 화면 표시로 남는다")
+        return
+    }
+    synth.cancel()
+    val utterance = js("new SpeechSynthesisUtterance()")
+    utterance.text = lines.joinToString(". ")
+    utterance.lang = "ko-KR"
+    synth.speak(utterance)
+    log("음성 안내 시작 (${lines.size}줄)")
+}
+
+private fun kotlinx.serialization.json.JsonArray?.orEmpty(): List<kotlinx.serialization.json.JsonElement> =
+    this ?: emptyList()
+
+/**
+ * 데모 토글을 Hub가 들고 있는 실제 맥락에 맞춘다.
+ *
+ * 되돌리기가 맥락을 바꿔 놓으면 토글이 옛 값을 가리킨 채 남는다 — 화면이
+ * 사실과 다른 것을 말하는 상태다. 프로덕션에서는 맥락이 센서에서 오므로
+ * 이 되먹임이 없다.
+ */
+private fun syncToggles(demoContext: JsonObject) {
+    val map = mapOf(
+        "toggle-walking" to "walking", "toggle-uncertain" to "uncertain",
+        "toggle-bystander" to "bystander", "toggle-onehand" to "oneHand",
+        "toggle-eyesbusy" to "eyesBusy", "toggle-loud" to "loud",
+        "toggle-weatherstep" to "checkingWeather", "toggle-risk" to "highRisk",
+        "toggle-lock" to "layoutLock", "toggle-evalform" to "evaluationForm",
+    )
+    for ((id, key) in map) {
+        val checked = demoContext.str(key)?.toBooleanStrictOrNull() ?: continue
+        (document.getElementById(id) as? HTMLInputElement)?.checked = checked
     }
 }
 

@@ -19,6 +19,13 @@ data class RenderContext(
      * 판단은 `DraftCheckpoint.shouldWarnOfLoss`가 하고 여기서는 표시만 한다.
      */
     val draftLossImminent: Boolean = false,
+    /**
+     * 정책이 요청한 변경을 막았을 때의 설명.
+     *
+     * 이때 화면은 **바뀌지 않은 채로 남는다** — 막혔다는 것은 새 계획이 없다는
+     * 뜻이지 있던 화면을 지울 이유가 아니다.
+     */
+    val blockedExplanation: String? = null,
 )
 
 /**
@@ -37,11 +44,20 @@ object HtmlRenderer {
     fun render(planJson: JsonObject, context: RenderContext): String {
         val result = PlanGuard.validate(planJson, expectedDevice = context.deviceRef)
         if (result is PlanGuard.Result.Rejected) {
+            // 거부 사유는 계약 위반을 가리키는 개발자용 문장이다. 그대로 role=alert로
+            // 띄우면 사용자는 "components[0]: 허용 목록 밖의 패턴"을 낭독으로 듣게 되고,
+            // 정작 자기가 무엇을 할 수 있는지는 한 글자도 못 듣는다.
+            // 사용자에게는 상황과 다음 행동을, 사유는 접어서 개발자에게 남긴다.
             return """
                 |<div class="plan-rejected" role="alert">
-                |  <strong>계획 거부됨</strong>
-                |  <ul>${result.reasons.joinToString("") { "<li>${esc(it)}</li>" }}</ul>
+                |  <strong>이 화면을 표시할 수 없습니다</strong>
+                |  <p>보내온 화면 구성이 이 기기의 안전 검사를 통과하지 못했습니다.
+                |  작업은 그대로 있으니 다시 시도하거나 다른 기기에서 이어갈 수 있습니다.</p>
                 |</div>
+                |<details class="plan-rejected-detail">
+                |  <summary>기술 정보</summary>
+                |  <ul>${result.reasons.joinToString("") { "<li>${esc(it)}</li>" }}</ul>
+                |</details>
             """.trimMargin()
         }
         val accepted = result as PlanGuard.Result.Accepted
@@ -57,6 +73,14 @@ object HtmlRenderer {
             """<div class="ui-plan" tabindex="-1" aria-label="현재 화면" """ +
                 """data-plan-id="${esc(plan.str("planId"))}">"""
         )
+
+        // 막힌 것은 변경이지 화면이 아니다. 있던 화면 위에 사실만 얹는다.
+        context.blockedExplanation?.takeIf { it.isNotEmpty() }?.let {
+            sb.append(
+                """<div class="blocked-notice" role="status" aria-live="polite">""" +
+                    """요청한 변경이 막혀 화면을 그대로 둡니다 — ${esc(it)}</div>"""
+            )
+        }
 
         if (!context.connected) {
             sb.append(
@@ -114,7 +138,10 @@ object HtmlRenderer {
                     sb.append(
                         """<button class="semantic-action" data-component-id="${esc(id)}" """ +
                             """data-action-id="${esc(c.str("actionId"))}" """ +
-                            """data-risk="${esc(c.str("risk"))}" aria-label="${esc(name)}"""" +
+                            """data-risk="${esc(c.str("risk"))}" """ +
+                            // 입력 정밀도 축의 산출. 등급만 오고 실제 치수는 표면이 정한다.
+                            """data-target="${esc(c.str("targetSize").ifEmpty { "standard" })}" """ +
+                            """aria-label="${esc(name)}"""" +
                             (describedBy?.let { """ title="${esc(it)}"""" } ?: "") +
                             """$disabledAttrs>${esc(name)}</button>"""
                     )
