@@ -346,6 +346,20 @@ class HtmlRendererTest {
     }
 
     @Test
+    fun oneHandedUseEnlargesTheActualButton() {
+        // 계획이 등급을 정하고 표면이 치수를 정한다 — 등급이 화면까지 닿는지 본다
+        val oneHand = plan(facts = listOf(ContextFactView("cf-hand", "handAvailability", "oneHand", 0.9)))
+        val html = HtmlRenderer.render(oneHand, interactive)
+        assertTrue("""data-target="large"""" in html, html)
+        assertTrue("누르는 자리를 크게 했습니다" in html, "이유 없이 커지면 사용자는 영문을 모른다")
+    }
+
+    @Test
+    fun aSteadyHandGetsTheStandardButton() {
+        assertTrue("""data-target="standard"""" in HtmlRenderer.render(plan(), interactive))
+    }
+
+    @Test
     fun missingAccessibleNameOnActionIsRejectedByTheGuard() {
         // 계획이 이름을 빠뜨리면 렌더링 자체가 거부된다 — 렌더러가 대신 지어내지 않는다
         val nameless = plan(actionLabels = emptyMap())

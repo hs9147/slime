@@ -107,6 +107,11 @@
           "description": "SemanticAction인 경우 동작 ID. 위험 등급과 함께 불변."
         },
         "risk": { "$ref": "common.schema.json#/$defs/riskLevel" },
+        "targetSize": {
+          "type": "string",
+          "enum": ["standard", "large"],
+          "description": "조작 목표의 최소 크기 등급. 상황이 입력 정밀도를 깎았을 때(걷는 중, 한 손, 화면을 볼 수 없음) large가 된다. 실제 치수는 렌더러가 표면에 맞게 정한다."
+        },
         "sourceAgent": {
           "type": "string",
           "description": "이 조각을 낸 에이전트. 있으면 confidence 또는 factual 중 하나가 반드시 있어야 한다 — 에이전트 추정을 신뢰 표기 없이 보여주지 않는다."

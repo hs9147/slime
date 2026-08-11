@@ -298,16 +298,57 @@ class VariantPlannerTest {
 
     @Test
     fun aContextThatChangedNothingIsNotAnnouncedAsAChange() {
-        // 한 손 사용은 상한을 표준으로 내리지만, 제안이 이미 표준을 요청했다.
-        // 결과가 같으므로 설명도 배지도 붙이지 않는다.
-        val oneHand = ContextFactView("cf-hand", "handAvailability", "oneHand", 0.9)
+        // 시끄러운 곳은 소리를 쓰지 않을 이유지만, 시각만 허용된 제안에서는
+        // 어떤 축도 움직이지 않는다. 결과가 같으므로 설명도 배지도 붙이지 않는다.
+        val loud = ContextFactView("cf-noise", "noiseLevel", "loud", 0.9)
         val plan = assertIs<PlanOutcome.Planned>(
-            planner.plan(defaultTable(), request("foldable", facts = listOf(oneHand)))
+            planner.plan(defaultTable(), request("foldable", facts = listOf(loud)))
         ).plan
 
         assertEquals(Density.STANDARD, plan.components.first().density)
         assertEquals("요청된 구성으로 표시합니다", plan.explanation)
         assertTrue(plan.components.none { it.pattern == "ConfidenceBadge" })
+    }
+
+    @Test
+    fun oneHandedUseWidensTheTargetsAndSaysWhy() {
+        // 한 손 사용은 밀도를 바꾸지 않는다(상한이 표준인데 제안도 표준이다).
+        // 그렇다고 아무것도 안 하면, 정작 누르기 어려워진 쪽을 손대지 않는 것이다.
+        val oneHand = ContextFactView("cf-hand", "handAvailability", "oneHand", 0.9)
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable", facts = listOf(oneHand)))
+        ).plan
+
+        assertEquals(Density.STANDARD, plan.components.first().density, "밀도는 그대로다")
+        val actions = plan.components.filter { it.pattern == "SemanticAction" }
+        assertTrue(actions.isNotEmpty())
+        assertTrue(actions.all { it.targetSize == TargetSize.LARGE }, "$actions")
+        assertEquals(
+            "한 손만 쓸 수 있는 상태로 보여 누르는 자리를 크게 했습니다",
+            plan.explanation,
+            "설명 없이 버튼이 커지면 사용자는 이유를 모른 채 화면이 달라진 것을 본다",
+        )
+    }
+
+    @Test
+    fun aSteadyHandKeepsTheStandardTarget() {
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable"))
+        ).plan
+        val actions = plan.components.filter { it.pattern == "SemanticAction" }
+        assertTrue(actions.all { it.targetSize == TargetSize.STANDARD }, "$actions")
+    }
+
+    @Test
+    fun handsUnavailableDoesNotPretendBiggerButtonsHelp() {
+        // 손을 아예 못 쓰는 상황에 목표를 키우면 보살핀 척만 하게 된다.
+        // 필요한 것은 비터치 입력이고, 그것이 없다는 사실이 가려지면 안 된다.
+        val noHands = ContextFactView("cf-hand", "handAvailability", "none", 0.9)
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable", facts = listOf(noHands)))
+        ).plan
+        val actions = plan.components.filter { it.pattern == "SemanticAction" }
+        assertTrue(actions.all { it.targetSize == TargetSize.STANDARD }, "$actions")
     }
 
     @Test

@@ -50,6 +50,7 @@ object PlanJson {
                     c.implementation?.let { put("implementation", it) }
                     c.draft?.let { put("draft", it.wire) }
                     c.actionId?.let { put("actionId", it) }
+                    c.targetSize?.let { put("targetSize", it.wire) }
                     c.risk?.let { put("risk", it) }
                     c.sourceAgent?.let { put("sourceAgent", it) }
                     if (c.factual) put("factual", true)

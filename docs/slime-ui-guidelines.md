@@ -283,6 +283,7 @@
 | 센싱 공개 강제 | `PlanGuard` (basedOn.contextFacts ↔ sensing) | `PlanGuardTest`, `VariantPlannerTest` |
 | 미전송 입력의 운명 공개 | `PlanGuard` (composeField ↔ draft), `HtmlRenderer.composeArea` | `PlanGuardTest`, `HtmlRendererTest` |
 | 초안 저장·유실 경고 시점 | `DraftCheckpoint.decide` / `shouldWarnOfLoss` | `DraftCheckpointTest`, `ChannelProtocolTest` |
+| 입력 정밀도 → 목표 크기 | `ContextRule.precisionCost` → `ContextModel.targetFor` → `PlanComponent.targetSize` | `ContextModelTest`, `VariantPlannerTest`, `HtmlRendererTest` |
 
 ## 13. 열린 항목
 

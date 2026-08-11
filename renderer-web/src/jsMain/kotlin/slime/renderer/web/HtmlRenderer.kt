@@ -114,7 +114,10 @@ object HtmlRenderer {
                     sb.append(
                         """<button class="semantic-action" data-component-id="${esc(id)}" """ +
                             """data-action-id="${esc(c.str("actionId"))}" """ +
-                            """data-risk="${esc(c.str("risk"))}" aria-label="${esc(name)}"""" +
+                            """data-risk="${esc(c.str("risk"))}" """ +
+                            // 입력 정밀도 축의 산출. 등급만 오고 실제 치수는 표면이 정한다.
+                            """data-target="${esc(c.str("targetSize").ifEmpty { "standard" })}" """ +
+                            """aria-label="${esc(name)}"""" +
                             (describedBy?.let { """ title="${esc(it)}"""" } ?: "") +
                             """$disabledAttrs>${esc(name)}</button>"""
                     )

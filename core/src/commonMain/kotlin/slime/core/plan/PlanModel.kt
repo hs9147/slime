@@ -66,6 +66,16 @@ enum class Density(val wire: String) {
     SUMMARY("summary"), STANDARD("standard"), DETAIL("detail");
 }
 
+/**
+ * 조작 목표의 최소 크기. 입력 정밀도 축의 산출이다.
+ *
+ * 밀도가 "얼마나 보여줄까"라면 이것은 "얼마나 정확히 누를 수 있다고 볼까"다.
+ * 실제 치수는 렌더러가 표면에 맞게 정한다 — 계획은 등급만 정한다.
+ */
+enum class TargetSize(val wire: String) {
+    STANDARD("standard"), LARGE("large");
+}
+
 /** 출력 수단. contracts/common.schema.json의 modality와 같은 어휘. */
 enum class Modality(val wire: String) {
     VISUAL("visual"), SPEECH("speech"), AUDIO("audio"), HAPTIC("haptic");
@@ -139,6 +149,8 @@ data class PlanComponent(
     /** 작성 영역의 미전송 입력 처리. implementation=composeField이면 반드시 있다. */
     val draft: DraftPolicy? = null,
     val actionId: String? = null,
+    /** 조작 목표의 최소 크기. 상황이 정밀도를 깎았을 때만 STANDARD 밖으로 나간다. */
+    val targetSize: TargetSize? = null,
     val risk: String? = null,
     /** 이 조각을 낸 에이전트. 신뢰 표기 강제의 판단 근거가 된다. */
     val sourceAgent: String? = null,

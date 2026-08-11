@@ -155,6 +155,62 @@ class ContextModelTest {
         val effect = model.assess(listOf(fact("gazeAvailability", "unavailable", 0.9)))
         assertEquals("화면을 볼 수 없는 상태", effect.dominantFor(Modality.VISUAL)?.rule?.situation)
     }
+
+    // ── 입력 정밀도 축 ────────────────────────────────────────────
+
+    @Test
+    fun noiseTakesAttentionButNotSteadiness() {
+        // 축이 섞이면 "시끄러우니 버튼을 키운다"가 나온다
+        val effect = model.assess(listOf(fact("noiseLevel", "loud", 0.8)))
+        assertEquals(TargetSize.STANDARD, model.targetFor(effect.precisionLoad))
+    }
+
+    @Test
+    fun oneHandNeedsBiggerTargetsWithoutNeedingLessInformation() {
+        val effect = model.assess(listOf(fact("handAvailability", "oneHand", 0.9)))
+        // 밀도 상한은 표준까지만 내려간다 — 정보를 줄일 상황은 아니다
+        assertEquals(Density.STANDARD, model.capFor(effect.attentionLoad))
+        assertEquals(TargetSize.LARGE, model.targetFor(effect.precisionLoad))
+        assertEquals("한 손만 쓸 수 있는 상태", effect.dominantForInput?.rule?.situation)
+    }
+
+    @Test
+    fun handsUnavailableIsNotATargetSizeProblem() {
+        // 손을 못 쓰면 크게 만들어도 못 누른다. 이 축이 답할 수 없는 상황이다.
+        val effect = model.assess(listOf(fact("handAvailability", "none", 0.9)))
+        assertEquals(TargetSize.STANDARD, model.targetFor(effect.precisionLoad))
+        assertEquals(null, effect.dominantForInput)
+    }
+
+    @Test
+    fun precisionCostsAccumulateAcrossSituations() {
+        // 걸으며 한 손으로 쓰는 상황 — 각각으로도 넘지만 함께면 더 확실하다
+        val effect = model.assess(
+            listOf(
+                fact("mobility", "walking", 0.9),
+                fact("handAvailability", "oneHand", 0.9),
+            )
+        )
+        assertEquals(0.8, effect.precisionLoad)
+        assertEquals(TargetSize.LARGE, model.targetFor(effect.precisionLoad))
+    }
+
+    @Test
+    fun anInputAxisIsAddedByDataNotByCode() {
+        val custom = ContextModel(
+            listOf(
+                ContextRule(
+                    "vibration", "high", minConfidence = 0.6,
+                    precisionCost = 0.9, situation = "흔들리는 차 안",
+                )
+            )
+        )
+        val effect = custom.assess(listOf(fact("vibration", "high", 0.7)))
+        assertEquals(TargetSize.LARGE, custom.targetFor(effect.precisionLoad))
+        // 정밀도만 깎았으므로 정보량은 건드리지 않는다
+        assertEquals(Density.DETAIL, custom.capFor(effect.attentionLoad))
+        assertEquals("흔들리는 차 안", effect.dominantForInput?.rule?.situation)
+    }
 }
 
 class KoreanParticleTest {
