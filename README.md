@@ -82,3 +82,4 @@ java -Dslime.port=8080 -Dslime.webdist=<정적 파일 경로> -jar hub-dev-all.j
 | [society 요청서](docs/society-ui-requirements.md) · [회신](docs/slime-response-to-society.md) | 소비자와의 계약 왕복 |
 | [생태계 내 위치](docs/ecosystem-position.md) | 바깥에서 확정된 것 중 slime에 해당하는 것 |
 | [질의서](docs/open-questions.md) | slime 안에서 결정할 수 없는 것 — 무엇이 있으면 되고, 없는 동안 어떻게 두는지 |
+| [업무지시서](docs/work-order.md) · [회신](docs/work-order-answer.md) | 총괄 지시와 slime의 범위 판단 |
