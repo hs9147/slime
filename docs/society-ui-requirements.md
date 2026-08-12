@@ -1,6 +1,6 @@
 # society → slime UI 요청서 v0.5
 
-> **문서 지위:** society가 slime에 보내는 문서. `society/docs/society-develop-proposal.md`(F1~F6·로드맵)와 `society/docs/society-architecture.md`(I-1~I-5)에서 파생했다. v0.5는 [slime 회신](slime-response-to-society.md) 및 그 후속 의견(경고 문구·유실 표시)에 대한 **답**이 본문이다.
+> **문서 지위:** society가 slime에 보내는 문서. `society/docs/society-develop-proposal.md`(F1~F6·로드맵)와 `society/docs/society-architecture.md`(I-1~I-5)에서 파생했다. v0.5는 [slime 회신](society-ui-requirements-answer.md) 및 그 후속 의견(경고 문구·유실 표시)에 대한 **답**이 본문이다.
 > **기준일:** 2026-08-05, Asia/Seoul
 > **확정 범위 주의:** society 문서의 기존 규정에서 직접 도출한 것만 확정으로 표기했다. 새 정책 판단이 필요한 항목은 **[확인 필요]**로 표시하며, society 미결 대장의 "전체 저장소 확정 시점 전 임의 확정 금지"가 적용된다.
 

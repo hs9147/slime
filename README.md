@@ -79,7 +79,8 @@ java -Dslime.port=8080 -Dslime.webdist=<정적 파일 경로> -jar hub-dev-all.j
 | [아키텍처](docs/slime-architecture.md) | Hub 배치, 전송 추상화, ADR |
 | [UI 가이드라인](docs/slime-ui-guidelines.md) | 화면이 지켜야 할 약속과 구현 대응표 |
 | [플랫폼 지원 검토](docs/platform-support-review.md) | 웹·iOS 타당성 |
-| [society 요청서](docs/society-ui-requirements.md) · [회신](docs/slime-response-to-society.md) | 소비자와의 계약 왕복 |
+| [society 요청서](docs/society-ui-requirements.md) · [회신](docs/society-ui-requirements-answer.md) | 소비자와의 계약 왕복 |
 | [생태계 내 위치](docs/ecosystem-position.md) | 바깥에서 확정된 것 중 slime에 해당하는 것 |
 | [질의서](docs/open-questions.md) | slime 안에서 결정할 수 없는 것 — 무엇이 있으면 되고, 없는 동안 어떻게 두는지 |
 | [업무지시서](docs/work-order.md) · [회신](docs/work-order-answer.md) | 총괄 지시와 slime의 범위 판단 |
+| [협업 프로토콜](docs/coordination-protocol.md) | 정본은 chofam에 있다. 여기에는 slime에 걸리는 것과 지금 상태만 |
