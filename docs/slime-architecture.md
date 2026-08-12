@@ -343,4 +343,4 @@ CI 게이트: (1) 계약 스키마 하위 호환 검사, (2) 정책 골든 테�
 | ADR-4 | 에이전트 trustTier별 버스 구독 범위 세분화 | M2 | ContextFact sensitivity와 교차 설계 |
 | ADR-5 | 오버라이드율·과차단율의 목표 임계값 | 파일럿 후 | 검토 의견 §3 — 측정 후 설정 |
 | ADR-6 | 디바이스↔Hub 전송: WebSocket 단일화 vs 플랫폼별 어댑터 유지 | Android 렌더러 착수 전 | 공통 기반(`EnvelopeChannel` + `EnvelopeCodec`)은 구현 완료 — 두 선택지가 공유하므로 결정을 미뤄도 상위 코드는 불변. 웹은 WebSocket 어댑터로 동작 중 |
-| ~~ADR-7~~ | ~~웹 표면의 역할 제한~~ | **닫힘 (2026-08-04)** | **interactive를 허용한다.** 백그라운드 탭 문제는 리스 설계가 이미 다루는 상황이었다 — 하트비트가 끊기면 소유권이 회수되고, 회수 전에 초안이 체크포인트된다. 근거는 [회신 §1](slime-response-to-society.md), 검증은 `e2e/channel.mjs` |
+| ~~ADR-7~~ | ~~웹 표면의 역할 제한~~ | **닫힘 (2026-08-04)** | **interactive를 허용한다.** 백그라운드 탭 문제는 리스 설계가 이미 다루는 상황이었다 — 하트비트가 끊기면 소유권이 회수되고, 회수 전에 초안이 체크포인트된다. 근거는 [회신 §1](society-ui-requirements-answer.md), 검증은 `e2e/channel.mjs` |
