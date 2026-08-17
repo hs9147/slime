@@ -84,6 +84,34 @@ enum class Modality(val wire: String) {
 /** 계획 대상 디바이스의 최소 뷰. Capability Registry의 M2 축약형. */
 data class DeviceView(val deviceRef: String, val surface: String)
 
+/**
+ * 에이전트의 ANS 공인 등급 (K-1).
+ *
+ * 세 값이 함께여야 성립한다. 저장된 등급은 실제 등급이 아니므로(ANS 규격 §5.3),
+ * 판정 시점 없이 등급만 나르면 만료된 공인이 화면에서 계속 공인이다.
+ *
+ * [label]은 화면에 그대로 나가는 문자열이고 **여기서 만들지 않는다** — 사용자 언어의
+ * 정본은 society가 낸다(V-4). 렌더러가 `certified → 공인` 표를 들면 표를 든 표면이
+ * 늘어날 때마다 같은 에이전트가 화면마다 다르게 불린다.
+ */
+data class AgentTier(val value: String, val label: String, val evaluatedAt: String) {
+    companion object {
+        /** 계약이 고정한 열거. 모르는 값이 화면에 그대로 새지 않게 방어선이 이것을 본다. */
+        val VALUES: Set<String> = setOf("registered", "certified")
+    }
+}
+
+/** 이 조각의 비용을 지는 파티 (G-8). society가 정해 실어 보낸다. */
+data class BearingParty(val partyId: String, val label: String)
+
+/**
+ * Hub가 에이전트 id로 찾아 붙이는 표시 사실.
+ *
+ * **제안에 담기지 않는다.** 자기 등급을 자기가 선언하는 필드를 만들지 않는 것과 같은
+ * 이유다(카드 규격 §4) — 등급은 ANS가, 부담 파티는 society가 판정한다.
+ */
+data class AgentAttribution(val tier: AgentTier, val bearingParty: BearingParty)
+
 data class ContextFactView(
     val factId: String,
     val kind: String,
@@ -115,6 +143,8 @@ data class PlanRequest(
     val proposal: IntentProposal,
     val target: DeviceView,
     val facts: List<ContextFactView> = emptyList(),
+    /** 에이전트 id → 등급·부담 파티. Hub가 채운다 (제안이 아니라 조회의 산출이다). */
+    val attribution: Map<String, AgentAttribution> = emptyMap(),
     val userSettings: Map<String, Any?> = emptyMap(),
     val emergencyActive: Boolean = false,
     val trigger: String,
@@ -152,8 +182,12 @@ data class PlanComponent(
     /** 조작 목표의 최소 크기. 상황이 정밀도를 깎았을 때만 STANDARD 밖으로 나간다. */
     val targetSize: TargetSize? = null,
     val risk: String? = null,
-    /** 이 조각을 낸 에이전트. 신뢰 표기 강제의 판단 근거가 된다. */
+    /** 이 조각을 낸 에이전트. 신뢰 표기·등급·부담 파티 강제의 판단 근거가 된다. */
     val sourceAgent: String? = null,
+    /** 에이전트의 공인 등급과 판정 시점 (K-1). sourceAgent가 있으면 반드시 있다. */
+    val agentTier: AgentTier? = null,
+    /** 이 조각의 비용을 지는 파티 (G-8). sourceAgent가 있으면 반드시 있다. */
+    val bearingParty: BearingParty? = null,
     /** 확정 사실 선언 — 추정이 아니므로 신뢰 표기를 요구하지 않는다. */
     val factual: Boolean = false,
     /**

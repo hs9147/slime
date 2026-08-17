@@ -144,7 +144,18 @@
   border: 1px solid var(--slime-accent-border); background: var(--slime-bg);
   color: var(--slime-accent); font-size: var(--slime-text-small); cursor: pointer;
 }
+/*
+ * 출처·등급·부담 파티. 이 줄을 끄는 토큰은 두지 않는다 — 계약이 요구하는 사실을
+ * 숨기는 손잡이를 만들지 않기 위해서다. 색은 다른 보조 문구와 같게 두되, 등급은
+ * 배경을 줘서 본문과 섞이지 않게 한다.
+ */
 .agent-trust { margin: 0 0 6px; font-size: var(--slime-text-small); color: var(--slime-fg-muted); }
+.agent-tier {
+  padding: 1px 6px; border-radius: 999px; background: var(--slime-surface);
+  border: 1px solid var(--slime-border); color: var(--slime-fg);
+}
+.tier-evaluated { color: var(--slime-fg-muted); }
+.bearing-party { color: var(--slime-fg-muted); }
 
 .progressive-reveal {
   border: 1px solid var(--slime-border); border-radius: 8px; padding: 8px 12px;

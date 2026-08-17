@@ -130,6 +130,7 @@ object HtmlRenderer {
             // 사용자가 쓰는 자리이면 읽는 자리와 다르게 그려야 한다.
             if (c.str("implementation") == "composeField") {
                 sb.append(composeArea(c, name, describedBy, text, actionsDisabled))
+                sb.append(attributionLine(c))
                 continue
             }
             when (val pattern = c.str("pattern")) {
@@ -194,7 +195,6 @@ object HtmlRenderer {
                             """data-density="${esc(density)}">""" +
                             """<h3>${esc(name)}</h3>""" +
                             (describedBy?.let { """<p class="a11y-description">${esc(it)}</p>""" } ?: "") +
-                            agentTrustLine(c) +
                             text.joinToString("") { """<p class="content-line">${esc(it)}</p>""" } +
                             """<p class="density-note">${esc(densityNote(density))}</p></section>"""
                     )
@@ -208,6 +208,9 @@ object HtmlRenderer {
                     )
                 }
             }
+            // 패턴 바깥에 둔다. 특정 패턴 안에만 두면 다른 패턴으로 온 에이전트 내용이
+            // 표기 없이 그려진다 — 계약이 요구하는 값을 화면이 버리는 자리가 된다.
+            sb.append(attributionLine(c))
         }
 
         // 수단이 바뀌었으면 알린다. 시각 표현은 그대로 두므로 사용자는 둘 다 쓸 수 있다.
@@ -291,16 +294,59 @@ object HtmlRenderer {
     }
 
     /**
-     * 에이전트가 낸 내용에는 누가 냈는지와 신뢰도를 함께 보인다.
-     * 계약이 이 값을 요구하므로(PlanGuard), 화면에서 빠지면 요구가 무의미해진다.
+     * 에이전트가 낸 내용에는 누가 냈는지·어떤 등급인지·누가 비용을 지는지를 함께 보인다.
+     * 계약이 이 값들을 요구하므로(PlanGuard), 화면에서 빠지면 요구가 무의미해진다.
+     *
+     * **표시 문자열을 여기서 만들지 않는다** (V-4). `certified → 공인` 표를 렌더러가 들면
+     * 표를 든 표면이 늘어날 때마다 같은 에이전트가 화면마다 다르게 불린다. 등급 값은
+     * `data-tier`로만 남기고, 사람이 읽는 말은 계획이 실어 온 것을 그대로 쓴다.
+     *
+     * **감출 수 있는 수단을 제공하지 않는다.** 계획에 `sourceAgent`가 있으면 이 줄이 나가고,
+     * 이것을 끄는 옵션도 토큰도 없다. 스타일시트를 직접 고치는 소비자까지 막을 수는 없지만,
+     * 그것은 계약을 어기는 일이지 이 렌더러가 열어 둔 문이 아니다.
      */
-    private fun agentTrustLine(component: JsonObject): String {
+    private fun attributionLine(component: JsonObject): String {
         val agent = component.str("sourceAgent").takeIf { it.isNotEmpty() } ?: return ""
+        val tier = component["agentTier"] as? JsonObject
+        val party = component["bearingParty"] as? JsonObject
+        // 신뢰도는 확정 사실(factual)에는 없다. 등급은 사실에도 붙는다 —
+        // "이 말을 한 것이 공인된 에이전트인가"는 추정이든 사실이든 같은 물음이다.
         val percent = component["confidence"]?.jsonPrimitive?.content
-            ?.toDoubleOrNull()?.let { (it * 100).toInt() } ?: return ""
+            ?.toDoubleOrNull()?.let { (it * 100).toInt() }
+
+        val tierLabel = tier?.str("label").orEmpty()
+        val evaluatedAt = tier?.str("evaluatedAt").orEmpty()
+        val partyLabel = party?.str("label").orEmpty()
+
+        val parts = mutableListOf(esc(agent))
+        if (tierLabel.isNotEmpty()) {
+            parts += """<span class="agent-tier" data-tier="${esc(tier!!.str("value"))}">""" +
+                """${esc(tierLabel)}</span>""" +
+                // 판정 시점을 값 옆에 붙인다. 따로 두면 한쪽만 읽히는 자리가 생기고,
+                // 그때 사용자는 만료됐을 수 있는 등급을 지금의 등급으로 본다.
+                (if (evaluatedAt.isNotEmpty()) {
+                    """ <time class="tier-evaluated" datetime="${esc(evaluatedAt)}">""" +
+                        """(${esc(evaluatedAt)} 판정)</time>"""
+                } else "")
+        }
+        if (percent != null) parts += "신뢰도 ${percent}%"
+        if (partyLabel.isNotEmpty()) {
+            parts += """<span class="bearing-party" """ +
+                """data-party="${esc(party!!.str("partyId"))}">비용 ${esc(partyLabel)}</span>"""
+        }
+
+        val spoken = buildString {
+            append("$agent 에이전트")
+            if (tierLabel.isNotEmpty()) {
+                append(", $tierLabel")
+                if (evaluatedAt.isNotEmpty()) append(", $evaluatedAt 판정")
+            }
+            if (percent != null) append(", 신뢰도 ${percent}퍼센트")
+            if (partyLabel.isNotEmpty()) append(", 비용은 ${partyLabel}이 집니다")
+        }
         return """<p class="agent-trust" role="note" """ +
-            """aria-label="${esc(agent)} 에이전트의 추정, 신뢰도 ${percent}퍼센트">""" +
-            """${esc(agent)} · 신뢰도 ${percent}%</p>"""
+            """data-component-id="${esc(component.str("componentId"))}" """ +
+            """aria-label="${esc(spoken)}">${parts.joinToString(" · ")}</p>"""
     }
 
     private fun label(componentId: String): String = componentId.substringAfterLast('.')

@@ -1,9 +1,16 @@
 package slime.renderer.web
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import slime.core.continuity.DraftCheckpoint
 import slime.core.continuity.DraftPolicy
+import slime.core.plan.AgentAttribution
+import slime.core.plan.AgentTier
+import slime.core.plan.BearingParty
 import slime.core.plan.ContextFactView
 import slime.core.plan.Density
 import slime.core.plan.DeviceView
@@ -68,9 +75,37 @@ class HtmlRendererTest {
             ),
             target = DeviceView("device:web.a", "web"),
             facts = facts,
+            // Hub의 조회 대역. 에이전트가 낸 조각에만 붙는다.
+            attribution = listOf("mentor", "society").associateWith {
+                AgentAttribution(
+                    AgentTier("certified", "공인", "2026-08-17T09:00:00+09:00"),
+                    BearingParty("party:channel.42", "채널 42"),
+                )
+            },
             trigger = "demo", snapshotRef = "snapshot://t1/v3",
         )
         return PlanJson.toJson((planner.plan(table, request) as PlanOutcome.Planned).plan)
+    }
+
+    /** 등급 표시 문자열만 갈아 끼운다 — 계약 값(value)은 건드리지 않는다. */
+    private fun withTierLabel(json: JsonObject, label: String): JsonObject = buildJsonObject {
+        json.forEach { (k, v) ->
+            if (k != "components") put(k, v) else put(k, buildJsonArray {
+                (v as JsonArray).forEach { el ->
+                    val c = el.jsonObject
+                    val tier = c["agentTier"] as? JsonObject
+                    if (tier == null) add(c) else add(buildJsonObject {
+                        c.forEach { (ck, cv) ->
+                            if (ck != "agentTier") put(ck, cv) else put(ck, buildJsonObject {
+                                tier.forEach { (tk, tv) ->
+                                    if (tk != "label") put(tk, tv) else put(tk, label)
+                                }
+                            })
+                        }
+                    })
+                }
+            })
+        }
     }
 
     private val interactive = RenderContext("device:web.a", "interactive")
@@ -308,19 +343,58 @@ class HtmlRendererTest {
     }
 
     @Test
-    fun agentContentShowsWhoSaidItAndHowSure() {
-        val fromAgent = plan(sourceAgent = "mentor")
-        val html = HtmlRenderer.render(fromAgent, interactive)
+    fun agentContentShowsWhoSaidItHowSureAndAtWhoseCost() {
+        val html = HtmlRenderer.render(plan(sourceAgent = "mentor"), interactive)
         assertTrue("agent-trust" in html)
-        assertTrue("mentor · 신뢰도 90%" in html)
-        assertTrue("mentor 에이전트의 추정, 신뢰도 90퍼센트" in html, "보조 기술에도 전달한다")
+        assertTrue("mentor" in html)
+        assertTrue("신뢰도 90%" in html)
+        // 등급은 값이 아니라 실려 온 말로 나간다 (V-4)
+        assertTrue("""data-tier="certified"""" in html)
+        assertTrue(">공인</span>" in html, html)
+        // 판정 시점이 없으면 만료된 공인이 화면에서 계속 공인이다 (ANS 규격 §5.3)
+        assertTrue("""datetime="2026-08-17T09:00:00+09:00"""" in html, html)
+        assertTrue("판정" in html)
+        // 공인 축과 과금 축은 따로 움직인다
+        assertTrue("비용 채널 42" in html, html)
+        assertTrue(
+            "mentor 에이전트, 공인, 2026-08-17T09:00:00+09:00 판정, 신뢰도 90퍼센트, " +
+                "비용은 채널 42이 집니다" in html,
+            "보조 기술에도 셋이 다 전달된다: $html",
+        )
     }
 
     @Test
-    fun factualContentCarriesNoTrustLine() {
-        // 시스템 공지에 신뢰도를 붙이면 확정 사실을 추정처럼 보이게 만든다
-        val notice = plan(sourceAgent = "society", factual = true)
-        assertFalse("agent-trust" in HtmlRenderer.render(notice, interactive))
+    fun theRendererNeverTranslatesTheTierItself() {
+        // certified → 공인 표를 렌더러가 들면, 표를 든 표면이 늘어날 때마다
+        // 같은 에이전트가 화면마다 다르게 불린다 (V-4).
+        // 계획이 다른 말을 실어 오면 화면도 그 말을 쓴다 — 표가 있으면 그럴 수 없다.
+        // 브랜딩이 바뀌어도 계약(certified)은 그대로라는 것이 이 분리의 요점이다.
+        val relabelled = withTierLabel(plan(sourceAgent = "mentor"), "Pro")
+        val html = HtmlRenderer.render(relabelled, interactive)
+        assertTrue(">Pro</span>" in html, html)
+        assertFalse("공인" in html, "렌더러가 자기 말을 끼워 넣지 않는다: $html")
+    }
+
+    @Test
+    fun factualContentKeepsTheTierAndDropsOnlyTheConfidence() {
+        // factual이 면제하는 것은 신뢰도다. "이 말을 한 것이 공인된 에이전트인가"는
+        // 확정 사실에도 그대로 남는 물음이다.
+        val html = HtmlRenderer.render(plan(sourceAgent = "society", factual = true), interactive)
+        assertTrue("agent-trust" in html, html)
+        assertTrue(">공인</span>" in html, html)
+        assertFalse("신뢰도" in html, "확정 사실을 추정처럼 보이게 만들지 않는다: $html")
+    }
+
+    @Test
+    fun attributionFollowsTheComponentWhateverPatternItGotDrawnAs() {
+        // 특정 패턴 안에만 두면 다른 패턴으로 온 에이전트 내용이 표기 없이 그려진다.
+        // 작성 영역은 Detail도 List도 아닌 제 갈래로 빠지는 자리다.
+        val html = HtmlRenderer.render(
+            plan(sourceAgent = "society", factual = true, compose = DraftPolicy.PERSISTED),
+            interactive,
+        )
+        assertTrue("compose-field" in html)
+        assertTrue("agent-trust" in html, "쓰는 자리에도 출처는 붙는다: $html")
     }
 
     @Test

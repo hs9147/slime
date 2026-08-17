@@ -24,7 +24,10 @@ import slime.core.continuity.DraftPolicy
 import slime.core.continuity.Grant
 import slime.core.continuity.HandoffResult
 import slime.core.continuity.PrepareResult
+import slime.core.plan.AgentAttribution
 import slime.core.plan.AgentFusion
+import slime.core.plan.AgentTier
+import slime.core.plan.BearingParty
 import slime.core.plan.ContextFactView
 import slime.core.plan.Distribution
 import slime.core.plan.Density
@@ -297,6 +300,32 @@ private fun Session.distributeNow(): Distribution = planner.distribute(
     interactiveDevice = if (webGrant() == Grant.INTERACTIVE) WEB_DEVICE else PHONE_DEVICE,
 )
 
+/**
+ * 등급·부담 파티 조회의 **대역**이다. 정본이 아니다.
+ *
+ * 진짜 값은 ANS(등급)와 society(부담 파티)가 낸다. 표시 문자열을 계획에 싣는 자리는
+ * Hub이고 Hub가 어디 서는지는 `ADR-1`이므로, 그때까지 여기 적힌 한글 라벨은
+ * **society가 낼 값을 흉내 낸 것**이다 — 시작 로그가 그 사실을 알린다.
+ *
+ * 제안에 담지 않고 여기 두는 이유는 하나다: 자기 등급을 자기가 선언하는 필드를
+ * 만들지 않는다(카드 규격 §4). `travelProposal()`이 이 값을 실어 보낼 수 있으면
+ * 에이전트가 스스로 공인을 주장할 수 있다는 뜻이 된다.
+ */
+private fun demoAttribution(): Map<String, AgentAttribution> {
+    // 조회 시점이 곧 판정 시점이다 — 계획마다 새로 뜨는 것이 실제 동작에 가깝다.
+    val now = java.time.OffsetDateTime.now().withNano(0).toString()
+    val solo = BearingParty("party:solo.demo", "내 계정")
+    return mapOf(
+        "mentor.travel" to AgentAttribution(AgentTier("certified", "공인", now), solo),
+        // 두 값이 화면에서 어떻게 다른지 보이도록 하나는 등록으로 둔다
+        "weather.advisor" to AgentAttribution(AgentTier("registered", "등록", now), solo),
+        "society.channel" to AgentAttribution(
+            AgentTier("certified", "공인", now),
+            BearingParty("party:channel.42", "채널 42"),
+        ),
+    )
+}
+
 private fun Session.planRequest(): PlanRequest = run {
     PlanRequest(
         taskId = TASK_ID,
@@ -305,6 +334,7 @@ private fun Session.planRequest(): PlanRequest = run {
         activeNode = if (context.checkingWeather) "weatherCheck" else "itineraryReview",
         proposal = fusedProposal().proposal!!,
         target = DeviceView(WEB_DEVICE, "web"),
+        attribution = demoAttribution(),
         facts = buildList {
             if (context.walking) {
                 add(
@@ -550,6 +580,12 @@ fun Application.slimeHub(webDist: String?) {
                 pushPlan()
             }
         }
+        // 하네스에 넣은 라벨이 정본처럼 굳으면, 나중에 society가 다른 말을 낼 때
+        // 이미 여기 적힌 말로 화면을 본 사람들이 생긴다. 매번 알린다.
+        appLog.warn(
+            "등급·부담 파티 라벨은 하네스 값이다 — 정본은 ANS(등급)와 society(부담 파티)가 " +
+                "내고, 계획에 싣는 자리는 ADR-1이 정해지는 Hub다"
+        )
         val dist = webDist?.let(::File)
         if (dist != null && dist.isDirectory) {
             staticFiles("/", dist)

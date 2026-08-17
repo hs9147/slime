@@ -88,6 +88,12 @@ object PlanGuard {
                     reasons += "components[$i]: 에이전트가 낸 내용에 신뢰 표기 없음 " +
                         "(확정 사실이면 factual로 선언할 것)"
                 }
+                // 공인 등급은 확정 사실에도 붙는다. factual이 면제하는 것은 신뢰도이고,
+                // "이 말을 한 것이 공인된 에이전트인가"는 추정이든 사실이든 같은 물음이다.
+                if (agentSourced) {
+                    reasons += tierReasons(i, component?.get("agentTier") as? JsonObject)
+                    reasons += bearingPartyReasons(i, component?.get("bearingParty") as? JsonObject)
+                }
                 // 작성 영역은 미전송 입력의 운명을 밝혀야 한다. 밝히지 않으면 렌더러가
                 // 짐작하게 되고, 짐작이 틀리면 사용자는 없는 안전을 믿고 글을 쓴다.
                 if (component?.str("implementation") == "composeField" &&
@@ -141,6 +147,51 @@ object PlanGuard {
 
         return if (reasons.isEmpty()) Result.Accepted(verdict!!, plan)
         else Result.Rejected(reasons)
+    }
+
+    /**
+     * 공인 등급 검사 (K-1).
+     *
+     * 계약의 말로 검사한다 — 값이 열거 안인지 본다. 열거를 고정해 두면 **모르는 값이
+     * 화면에 그대로 새는 것**을 여기서 막는다.
+     *
+     * 표시 문자열도 함께 본다. 등급이 있는데 표시할 말이 없으면 화면은 등급을 못 보이고,
+     * 그러면 계약이 요구한 것이 화면에서는 지켜지지 않은 것이 된다. 다만 **문자열의 내용은
+     * 검사하지 않는다** — 사용자 언어의 정본은 society가 낸다 (V-4).
+     *
+     * 판정 시점도 함께 본다. 저장된 등급은 실제 등급이 아니므로(ANS 규격 §5.3), 시점
+     * 없는 등급은 만료된 공인을 계속 공인으로 보이게 한다.
+     */
+    private fun tierReasons(i: Int, tier: JsonObject?): List<String> {
+        if (tier == null) {
+            return listOf("components[$i]: 에이전트가 낸 내용에 공인 등급 없음 (agentTier)")
+        }
+        val reasons = mutableListOf<String>()
+        val value = tier.str("value")
+        if (value !in AgentTier.VALUES) {
+            reasons += "components[$i]: 계약 밖의 등급 값 '$value' " +
+                "(${AgentTier.VALUES.joinToString("·")} 중 하나여야 함)"
+        }
+        if (tier.str("label").isNullOrEmpty()) {
+            reasons += "components[$i]: 등급 표시 문자열 없음 — 렌더러가 만들지 않는다"
+        }
+        if (tier.str("evaluatedAt").isNullOrEmpty()) {
+            reasons += "components[$i]: 등급 판정 시점 없음 — 만료된 공인이 공인으로 보인다"
+        }
+        return reasons
+    }
+
+    /** 부담 파티 검사 (G-8). 누가 비용을 지는지는 화면이 감추면 안 되는 사실이다. */
+    private fun bearingPartyReasons(i: Int, party: JsonObject?): List<String> {
+        if (party == null) {
+            return listOf("components[$i]: 에이전트가 낸 내용에 부담 파티 없음 (bearingParty)")
+        }
+        val reasons = mutableListOf<String>()
+        if (party.str("partyId").isNullOrEmpty()) reasons += "components[$i]: 부담 파티 id 없음"
+        if (party.str("label").isNullOrEmpty()) {
+            reasons += "components[$i]: 부담 파티 표시 문자열 없음 — 렌더러가 만들지 않는다"
+        }
+        return reasons
     }
 
     private fun JsonObject.str(key: String): String? =
