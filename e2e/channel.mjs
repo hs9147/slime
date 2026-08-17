@@ -94,6 +94,24 @@ async function run(page) {
   check('계획 거부 없음', (await page.locator('#app .plan-rejected').count()) === 0);
   check('행동이 활성 상태', await page.locator('#app .semantic-action').first().isEnabled());
 
+  // 2-1. 에이전트가 낸 조각에는 등급·판정 시점·부담 파티가 함께 나온다 (K-1·G-8).
+  //      계약이 요구해도 화면에 안 나오면 지킨 것이 아니다.
+  const trust = await page.textContent('#app .agent-trust');
+  check('등급 표시 문자열이 나온다', /공인|등록/.test(trust), trust);
+  check('판정 시점이 함께 나온다', /판정/.test(trust), trust);
+  check('부담 파티가 나온다', /비용/.test(trust), trust);
+  check(
+    '등급 값은 계약의 말로 남는다',
+    ['certified', 'registered'].includes(
+      await page.getAttribute('#app .agent-tier', 'data-tier'),
+    ),
+  );
+  // 두 등급이 실제로 구분돼 나온다 — 하나로 뭉치면 화면이 거짓을 말한다
+  const tiers = await page.$$eval('#app .agent-tier', (els) =>
+    [...new Set(els.map((e) => e.dataset.tier))].sort(),
+  );
+  check('등록과 공인이 구분된다', tiers.length === 2, tiers.join(','));
+
   // 3. 작성 영역은 미전송 입력의 운명을 밝힌다
   const note = await page.textContent('#app .draft-note');
   check(
@@ -150,6 +168,12 @@ async function run(page) {
   const spoken = await page.evaluate(() => window.__spoken ?? []);
   check('음성 수단이 실제로 발화한다', spoken.length > 0, `${spoken.length}건`);
   check('발화 언어가 지정된다', spoken[0]?.lang === 'ko-KR', spoken[0]?.lang);
+  // 화면을 볼 수 없어 수단이 바뀐 사용자에게 음성은 유일한 통로다 —
+  // 화면에 적힌 등급·시점·부담 파티가 여기서 빠지면 그 사용자에게는 사라진 것이다.
+  const utterance = spoken.map((s) => s.text).join(' ');
+  check('낭독에 등급이 들어간다', /공인|등록/.test(utterance), utterance.slice(0, 80));
+  check('낭독에 판정 시점이 들어간다', /판정/.test(utterance), utterance.slice(0, 80));
+  check('낭독에 부담 파티가 들어간다', /비용은/.test(utterance), utterance.slice(0, 80));
   await page.locator('#toggle-eyesbusy').uncheck();
   await page.waitForTimeout(600);
 

@@ -8,7 +8,15 @@
     {
       "componentId": "msg.summary",
       "pattern": "GlanceCapsule",
-      "density": "summary"
+      "density": "summary",
+      "sourceAgent": "mentor.travel",
+      "confidence": 0.86,
+      "agentTier": {
+        "value": "certified",
+        "label": "공인",
+        "evaluatedAt": "2026-08-17T09:12:00+09:00"
+      },
+      "bearingParty": { "partyId": "party:solo.hs", "label": "내 계정" }
     },
     {
       "componentId": "msg.replyAction",

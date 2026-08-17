@@ -265,7 +265,7 @@ class VariantPlanner(
             modality = variant.modality,
             components = renderComponents(
                 request.proposal, request.target.surface, variant.density, variant.veiled,
-                request.activeNode, variant.target,
+                request.activeNode, variant.target, request.attribution,
             ) + confidenceBadge(cap.basis),
             trigger = request.trigger,
             explanation = explanation(request, variant, cap, effect),
@@ -289,6 +289,7 @@ class VariantPlanner(
         veiled: Boolean,
         activeNode: String?,
         targetSize: TargetSize,
+        attribution: Map<String, AgentAttribution>,
     ): List<PlanComponent> {
         val components = mutableListOf<PlanComponent>()
         // 에이전트가 늘어도 손목이 넓어지지는 않는다. 표면이 감당할 만큼만 싣되,
@@ -321,6 +322,12 @@ class VariantPlanner(
                 implementation = if (composing) "composeField" else null,
                 draft = if (composing) c.compose else null,
                 sourceAgent = c.sourceAgent,
+                // 등급과 부담 파티는 조회의 산출이지 제안의 내용이 아니다 — 에이전트가
+                // 실어 보낸 값을 그대로 쓰면 자기 등급을 자기가 선언하는 것이 된다.
+                // 없으면 붙이지 않는다. 짐작한 등급을 붙이는 것보다 방어선에서 거부되는
+                // 편이 낫다 — 짐작은 화면에서 사실처럼 보인다.
+                agentTier = c.sourceAgent?.let { attribution[it]?.tier },
+                bearingParty = c.sourceAgent?.let { attribution[it]?.bearingParty },
                 factual = c.factual,
                 // 에이전트가 낸 추정에는 신뢰도를 함께 싣는다 (society F3)
                 confidence = if (c.factual) null else c.confidence ?: proposal.confidence,

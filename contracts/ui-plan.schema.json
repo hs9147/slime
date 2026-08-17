@@ -114,8 +114,10 @@
         },
         "sourceAgent": {
           "type": "string",
-          "description": "이 조각을 낸 에이전트. 있으면 confidence 또는 factual 중 하나가 반드시 있어야 한다 — 에이전트 추정을 신뢰 표기 없이 보여주지 않는다."
+          "description": "이 조각을 낸 에이전트. 있으면 confidence 또는 factual 중 하나가 반드시 있어야 하고(추정에는 신뢰 표기), agentTier와 bearingParty가 반드시 있어야 한다(K-1·G-8). 에이전트가 자기 등급을 선언하지 않는다 — 이 값들은 Hub가 붙인다."
         },
+        "agentTier": { "$ref": "#/$defs/agentTier" },
+        "bearingParty": { "$ref": "#/$defs/bearingParty" },
         "factual": {
           "type": "boolean",
           "description": "확정 사실 선언. 시스템 공지처럼 추정이 아닌 내용에 쓰며, 신뢰 표기 요구를 면제한다."
@@ -141,6 +143,42 @@
         }
       },
       "required": ["componentId", "pattern"],
+      "additionalProperties": false
+    },
+    "agentTier": {
+      "type": "object",
+      "description": "이 조각을 낸 에이전트의 ANS 공인 등급. 세 값이 함께 있어야만 성립한다 — 저장된 등급은 실제 등급이 아니고(ANS 규격 §5.3), 판정 시점 없이 등급만 나르면 만료된 공인이 화면에서 계속 공인이기 때문이다. 그래서 셋을 한 객체로 묶어 '시점 없는 등급'을 표현할 수 없게 한다.",
+      "properties": {
+        "value": {
+          "type": "string",
+          "enum": ["registered", "certified"],
+          "description": "ANS tier. 계약은 계약의 말만 나른다 (V-1) — 화면에 나갈 한글 이름은 label에 있다. society의 trustTier(domain·community)는 방 입장 기준이지 화면 어휘가 아니므로 여기 오지 않는다."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "화면에 그대로 나가는 표시 문자열. 사용자 언어의 정본은 society가 내고 렌더러는 받은 말을 그린다 (V-4) — 렌더러가 value에서 만들지 않는다. 브랜딩이 바뀌어도 계약은 그대로다."
+        },
+        "evaluatedAt": {
+          "$ref": "common.schema.json#/$defs/timestamp",
+          "description": "이 등급을 판정한 시점. 계획이 만들어진 뒤 한참 있다가 읽히는 표면(손목 등)에서 사용자가 언제 기준의 값인지 알 수 있어야 한다."
+        }
+      },
+      "required": ["value", "label", "evaluatedAt"],
+      "additionalProperties": false
+    },
+    "bearingParty": {
+      "type": "object",
+      "description": "이 조각의 비용을 지는 파티 (G-8). society가 채널의 파티 → 명시 선언 → 솔로 파티 순으로 정해 실어 보낸다. 공인 축과 과금 축은 따로 움직이므로 등급 하나가 이것을 덮지 않는다.",
+      "properties": {
+        "partyId": { "type": "string", "minLength": 1 },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "화면에 그대로 나가는 파티 이름. agentTier.label과 같은 이유로 렌더러가 만들지 않는다."
+        }
+      },
+      "required": ["partyId", "label"],
       "additionalProperties": false
     }
   }

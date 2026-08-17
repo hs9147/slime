@@ -53,6 +53,19 @@ object PlanJson {
                     c.targetSize?.let { put("targetSize", it.wire) }
                     c.risk?.let { put("risk", it) }
                     c.sourceAgent?.let { put("sourceAgent", it) }
+                    c.agentTier?.let { t ->
+                        put("agentTier", buildJsonObject {
+                            put("value", t.value)
+                            put("label", t.label)
+                            put("evaluatedAt", t.evaluatedAt)
+                        })
+                    }
+                    c.bearingParty?.let { p ->
+                        put("bearingParty", buildJsonObject {
+                            put("partyId", p.partyId)
+                            put("label", p.label)
+                        })
+                    }
                     if (c.factual) put("factual", true)
                     if (c.text.isNotEmpty()) {
                         put("text", buildJsonArray {

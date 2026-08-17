@@ -327,8 +327,12 @@ private fun speakIfPlanned(plan: JsonObject) {
     val lines = (plan["components"] as? kotlinx.serialization.json.JsonArray).orEmpty()
         .mapNotNull { it as? JsonObject }
         .flatMap { c ->
-            (c["text"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+            val text = (c["text"] as? kotlinx.serialization.json.JsonArray).orEmpty()
                 .mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }
+            // 화면을 볼 수 없어 수단이 바뀐 사용자에게 내용만 읽으면, 누가 낸 말인지도
+            // 어느 등급인지도 누가 비용을 지는지도 들리지 않는다 — 그 사용자에게는
+            // 음성이 유일한 통로이므로 화면에 적힌 것이 여기서 빠지면 사라진 것이다.
+            listOfNotNull(spokenAttribution(c)) + text
         }
     if (lines.isEmpty()) return
 
@@ -343,6 +347,24 @@ private fun speakIfPlanned(plan: JsonObject) {
     utterance.lang = "ko-KR"
     synth.speak(utterance)
     log("음성 안내 시작 (${lines.size}줄)")
+}
+
+/**
+ * 낭독용 출처 한 줄. 표시 문자열은 계획이 실어 온 것을 그대로 쓴다 (V-4).
+ * 에이전트가 낸 조각이 아니면 null — 시스템이 낸 것에 출처를 붙이면 없는 출처를 만든다.
+ */
+private fun spokenAttribution(component: JsonObject): String? {
+    val agent = component.str("sourceAgent")?.takeIf { it.isNotEmpty() } ?: return null
+    val tier = component["agentTier"] as? JsonObject
+    val party = component["bearingParty"] as? JsonObject
+    return buildString {
+        append("$agent 에이전트")
+        tier?.str("label")?.takeIf { it.isNotEmpty() }?.let { label ->
+            append(", $label")
+            tier.str("evaluatedAt")?.takeIf { it.isNotEmpty() }?.let { append(", $it 판정") }
+        }
+        party?.str("label")?.takeIf { it.isNotEmpty() }?.let { append(", 비용은 ${it}이 집니다") }
+    }
 }
 
 private fun kotlinx.serialization.json.JsonArray?.orEmpty(): List<kotlinx.serialization.json.JsonElement> =

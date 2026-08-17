@@ -4,6 +4,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import slime.core.continuity.DraftPolicy
 import slime.core.policy.PolicyEngine
 import slime.core.policy.PolicyJson
@@ -22,6 +24,14 @@ class PlanGuardTest {
         """{"gateVersion":"pol-guard","rules":[]}"""
     )
 
+    /** Hub의 조회 대역. 에이전트가 낸 조각에는 이 값이 붙어야 방어선을 지난다. */
+    private val attribution = listOf("mentor", "society", "a").associateWith {
+        AgentAttribution(
+            AgentTier("certified", "공인", "2026-08-17T09:00:00+09:00"),
+            BearingParty("party:solo.t", "내 계정"),
+        )
+    }
+
     private fun baseRequest(
         facts: List<ContextFactView> = emptyList(),
         components: List<ProposalComponent> = listOf(
@@ -37,6 +47,7 @@ class PlanGuardTest {
         ),
         target = DeviceView("device:web.a", "web"),
         facts = facts,
+        attribution = attribution,
         trigger = "demo", snapshotRef = "snapshot://t1/v3",
     )
 
@@ -286,5 +297,129 @@ class PlanGuardTest {
             rejected.reasons.any { "accessibility.name" in it },
             "이름 없는 행동은 보조 기술로 조작할 수 없다: ${rejected.reasons}",
         )
+    }
+
+    // ── K-1 공인 등급 · G-8 부담 파티 ────────────────────────────────────────
+
+    /** 에이전트가 낸 조각 하나짜리 계획. attribution을 주면 붙고, 안 주면 안 붙는다. */
+    private fun agentPlan(
+        attribution: Map<String, AgentAttribution> = this.attribution,
+        factual: Boolean = false,
+    ): JsonObject {
+        val request = baseRequest(
+            components = listOf(
+                ProposalComponent(
+                    "agentResponse", "artifact://x/1",
+                    summary = "이 일정을 추천합니다", sourceAgent = "mentor", factual = factual,
+                )
+            ),
+        ).copy(attribution = attribution)
+        val plan = VariantPlanner(PolicyEngine()).plan(table, request)
+        return PlanJson.toJson((plan as PlanOutcome.Planned).plan)
+    }
+
+    /** 첫 컴포넌트의 한 필드만 갈아 끼운다. */
+    private fun withFirstComponent(json: JsonObject, edit: (JsonObject) -> JsonObject): JsonObject =
+        buildJsonObject {
+            json.forEach { (k, v) ->
+                if (k != "components") put(k, v) else put(k, kotlinx.serialization.json.buildJsonArray {
+                    (v as kotlinx.serialization.json.JsonArray).forEachIndexed { i, el ->
+                        add(if (i == 0) edit(el.jsonObject) else el)
+                    }
+                })
+            }
+        }
+
+    private fun tier(
+        value: String = "certified",
+        label: String = "공인",
+        evaluatedAt: String = "2026-08-17T09:00:00+09:00",
+    ): JsonObject = buildJsonObject {
+        put(
+            "agentTier",
+            buildJsonObject {
+                if (value.isNotEmpty()) put("value", value)
+                if (label.isNotEmpty()) put("label", label)
+                if (evaluatedAt.isNotEmpty()) put("evaluatedAt", evaluatedAt)
+            },
+        )
+    }
+
+    private fun replaceTier(json: JsonObject, replacement: JsonObject?): JsonObject =
+        withFirstComponent(json) { c ->
+            buildJsonObject {
+                c.filterKeys { it != "agentTier" }.forEach { (k, v) -> put(k, v) }
+                replacement?.get("agentTier")?.let { put("agentTier", it) }
+            }
+        }
+
+    @Test
+    fun aPlannerThatCannotLookUpTheTierEmitsNoneAndTheGuardCatchesIt() {
+        // 조회에 실패했을 때 짐작한 등급을 붙이면 화면에서는 사실처럼 보인다.
+        // 붙이지 않는 쪽을 택했으므로, 그 계획은 기기에서 거부되어야 한다.
+        val rejected = assertIs<PlanGuard.Result.Rejected>(
+            PlanGuard.validate(agentPlan(attribution = emptyMap()))
+        )
+        assertTrue(rejected.reasons.any { "공인 등급 없음" in it }, "${rejected.reasons}")
+        assertTrue(rejected.reasons.any { "부담 파티 없음" in it }, "${rejected.reasons}")
+    }
+
+    @Test
+    fun aTierOutsideTheContractVocabularyIsRejected() {
+        // 열거를 계약에 고정해 두는 이유는 모르는 값이 화면에 그대로 새지 않게 하는 것이다
+        val json = replaceTier(agentPlan(), tier(value = "premium"))
+        val rejected = assertIs<PlanGuard.Result.Rejected>(PlanGuard.validate(json))
+        assertTrue(rejected.reasons.any { "계약 밖의 등급 값" in it }, "${rejected.reasons}")
+    }
+
+    @Test
+    fun aTierWithoutAnEvaluationTimeIsRejected() {
+        // 저장된 등급은 실제 등급이 아니다 (ANS 규격 §5.3) —
+        // 시점이 없으면 만료된 공인이 화면에서 계속 공인이다
+        val json = replaceTier(agentPlan(), tier(evaluatedAt = ""))
+        val rejected = assertIs<PlanGuard.Result.Rejected>(PlanGuard.validate(json))
+        assertTrue(rejected.reasons.any { "판정 시점 없음" in it }, "${rejected.reasons}")
+    }
+
+    @Test
+    fun aTierWithoutADisplayStringIsRejected() {
+        // 렌더러가 만들지 않으므로(V-4), 실려 오지 않으면 화면은 등급을 보일 수 없다
+        val json = replaceTier(agentPlan(), tier(label = ""))
+        val rejected = assertIs<PlanGuard.Result.Rejected>(PlanGuard.validate(json))
+        assertTrue(rejected.reasons.any { "표시 문자열 없음" in it }, "${rejected.reasons}")
+    }
+
+    @Test
+    fun factualContentIsExemptFromConfidenceButNotFromTheTier() {
+        // factual이 면제하는 것은 신뢰도다. "이 말을 한 것이 공인된 에이전트인가"는
+        // 추정이든 확정 사실이든 같은 물음이므로 등급은 그대로 요구한다.
+        val json = agentPlan(factual = true)
+        assertIs<PlanGuard.Result.Accepted>(PlanGuard.validate(json))
+        val component = json["components"]!!.jsonArray.first().jsonObject
+        assertTrue(component["confidence"] == null, "확정 사실에는 신뢰도를 싣지 않는다")
+        assertEquals(
+            "certified",
+            component["agentTier"]!!.jsonObject["value"]!!.jsonPrimitive.content,
+        )
+
+        val stripped = replaceTier(json, null)
+        val rejected = assertIs<PlanGuard.Result.Rejected>(PlanGuard.validate(stripped))
+        assertTrue(rejected.reasons.any { "공인 등급 없음" in it }, "${rejected.reasons}")
+    }
+
+    @Test
+    fun theBearingPartyTravelsWithTheComponentThatCostsSomething() {
+        // 공인 축과 과금 축은 따로 움직인다 — 등급 하나가 이것을 덮지 않는다
+        val component = agentPlan()["components"]!!.jsonArray.first().jsonObject
+        val party = component["bearingParty"]!!.jsonObject
+        assertEquals("party:solo.t", party["partyId"]!!.jsonPrimitive.content)
+        assertEquals("내 계정", party["label"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun contentWithNoAgentBehindItNeedsNeither() {
+        // 시스템이 낸 조각에 등급을 요구하면 없는 출처를 만들게 된다.
+        // 기존 소비자의 계획이 새 필드 없이도 그대로 지나야 한다.
+        assertIs<PlanGuard.Result.Accepted>(PlanGuard.validate(validPlan()))
     }
 }
