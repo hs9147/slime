@@ -339,3 +339,34 @@
 @media (forced-colors: active) {
   .compose-area textarea:focus { outline: 2px solid; }
 }
+
+/*
+ * 메뉴 셸 — 연결된 채널. 계획이 아니므로 계획 컴포넌트와 다르게 보인다:
+ * 그림자도 카드도 없고, 고른 칸만 밑줄로 선다. 셸이 내용처럼 보이면
+ * 사용자는 메뉴를 읽을거리로 오해한다.
+ *
+ * 목표 크기는 계획이 정한 등급을 따르지 않는다 — 셸은 계약 밖이므로
+ * 표준 치수로 고정하고, 표면 특성(터치 여부)만 반영한다.
+ */
+.menu-shell {
+  display: flex; flex-wrap: wrap; gap: 4px;
+  margin: 0 0 14px; padding-bottom: 6px;
+  border-bottom: 1px solid var(--slime-border);
+  overflow-x: auto;
+}
+.menu-item {
+  min-height: var(--slime-target-standard);
+  padding: 6px 14px; border: none; background: none; cursor: pointer;
+  font: inherit; font-size: var(--slime-text-small); color: var(--slime-fg-muted);
+  border-bottom: 2px solid transparent; border-radius: var(--slime-radius-small);
+  white-space: nowrap;
+  transition:
+    color var(--slime-motion-fast) var(--slime-ease),
+    border-color var(--slime-motion-fast) var(--slime-ease),
+    background-color var(--slime-motion-fast) var(--slime-ease);
+}
+.menu-item:hover { background: var(--slime-surface); color: var(--slime-fg); }
+.menu-item[aria-selected="true"] {
+  color: var(--slime-accent); border-bottom-color: var(--slime-accent); font-weight: 600;
+}
+.menu-item:focus-visible { outline: 2px solid var(--slime-accent); outline-offset: 2px; }

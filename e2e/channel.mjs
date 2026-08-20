@@ -100,6 +100,45 @@ async function run(page) {
   check('계획 거부 없음', (await page.locator('#app .plan-rejected').count()) === 0);
   check('행동이 활성 상태', await page.locator('#app .semantic-action').first().isEnabled());
 
+  // 2-0. 연결된 채널이 메뉴가 된다 (IR-11·IR-13 ①).
+  //      목록만 그리고 고르면 아무 일도 안 일어나면 그것은 메뉴가 아니라 메뉴 그림이다 —
+  //      그래서 표시가 아니라 "고르면 계획이 바뀌는가"를 본다.
+  await page.waitForSelector('#menu .menu-item');
+  const menuCount = await page.locator('#menu .menu-item').count();
+  check('연결된 채널이 메뉴로 선다', menuCount === 5, `${menuCount}칸`);
+  check(
+    '고른 칸이 보조 기술에도 드러난다',
+    (await page.getAttribute('#menu .menu-item[data-channel-id="ch.society"]', 'aria-selected'))
+      === 'true',
+  );
+  check(
+    '메뉴가 분류를 말로 바꾸지 않는다',
+    (await page.getAttribute('#menu .menu-item[data-channel-id="ch.guild"]', 'data-kind')) === 'C4'
+      && !(await page.textContent('#menu')).includes('길드 채널'),
+  );
+  {
+    const before = await page.textContent('#app .ui-plan');
+    await page.locator('#menu .menu-item[data-channel-id="ch.mentor"]').click();
+    await page.locator('#app .ui-plan', { hasText: 'mentor 조언' }).waitFor({ timeout: 5_000 });
+    check('메뉴를 고르면 계획이 실제로 바뀐다', true);
+    check('바뀌기 전 내용이 남아 있지 않다', !before.includes('mentor 조언'));
+    check(
+      '선택 표시가 따라 옮겨간다',
+      (await page.getAttribute('#menu .menu-item[data-channel-id="ch.mentor"]', 'aria-selected'))
+        === 'true'
+        && (await page.getAttribute('#menu .menu-item[data-channel-id="ch.society"]', 'aria-selected'))
+          === 'false',
+    );
+    // 채널은 되돌리기 스냅샷 안에 있다 — 메뉴 이동도 되돌아와야 화면이 사실을 말한다
+    await page.locator('#app .undo').click();
+    await page.locator('#app .ui-plan', { hasText: '여행 일정 후보 비교' }).waitFor({ timeout: 5_000 });
+    check(
+      '원래대로가 메뉴 선택까지 되돌린다',
+      (await page.getAttribute('#menu .menu-item[data-channel-id="ch.society"]', 'aria-selected'))
+        === 'true',
+    );
+  }
+
   // 2-1. 에이전트가 낸 조각에는 등급·판정 시점·부담 파티가 함께 나온다 (K-1·G-8).
   //      계약이 요구해도 화면에 안 나오면 지킨 것이 아니다.
   const trust = await page.textContent('#app .agent-trust');
