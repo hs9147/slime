@@ -105,19 +105,62 @@ private fun renderCurrent() {
     // 쓰던 자리는 컴포넌트 단위보다 정밀하다 — 다시 그린 뒤 글자 사이로 돌려놓는다
     val caret = (document.activeElement as? HTMLTextAreaElement)?.selectionStart
 
-    app.innerHTML = HtmlRenderer.render(
-        plan,
-        RenderContext(
-            DEVICE, ClientState.grant, ClientState.confirmed, ClientState.connected,
-            draftLossImminent = ClientState.lossWarned,
-            blockedExplanation = ClientState.blockedExplanation,
-        ),
-    )
-    adoptComposeField(app)
-    wire(app)
-    restoreFocus(app, previousFocus)
-    if (caret != null) {
-        (document.activeElement as? HTMLTextAreaElement)?.setSelectionRange(caret, caret)
+    val apply: () -> Unit = {
+        app.innerHTML = HtmlRenderer.render(
+            plan,
+            RenderContext(
+                DEVICE, ClientState.grant, ClientState.confirmed, ClientState.connected,
+                draftLossImminent = ClientState.lossWarned,
+                blockedExplanation = ClientState.blockedExplanation,
+            ),
+        )
+        nameForMorph(app, "a-")
+        adoptComposeField(app)
+        wire(app)
+        restoreFocus(app, previousFocus)
+        if (caret != null) {
+            (document.activeElement as? HTMLTextAreaElement)?.setSelectionRange(caret, caret)
+        }
+    }
+    morph(apply)
+    // 첫 도착의 입장 연출은 한 번이다 — 이후의 변화는 형태 전환이 맡는다
+    document.body?.classList?.add("slime-settled")
+}
+
+/**
+ * 계획 사이 형태 전환.
+ *
+ * 계획이 바뀌면 화면이 다시 그려지는 것이 아니라 **흘러 옮겨간다** — 같은
+ * 컴포넌트는 옛 자리에서 새 자리로 이동하고, 커진 버튼은 커지는 것이 보인다.
+ * 움직임은 설명의 연장이다: explanation이 말로 하는 것을 눈으로 보여준다.
+ *
+ * 세 경우에는 전환 없이 즉시 그린다 — 사실이 움직임을 기다리지 않는다.
+ *   · 사용자가 움직임을 줄여 달라고 했다 (표면 특성 1층 — 묻지 않고 따른다)
+ *   · 브라우저가 View Transitions를 모른다 (기능이지 요구사항이 아니다)
+ *   · 첫 도착이다 (옮겨올 옛 화면이 없다)
+ */
+private fun morph(apply: () -> Unit) {
+    val reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    val supported = document.asDynamic().startViewTransition != null
+    val first = document.body?.classList?.contains("slime-settled") != true
+    if (reduced || !supported || first) {
+        apply()
+    } else {
+        document.asDynamic().startViewTransition(apply)
+    }
+}
+
+/**
+ * 컴포넌트마다 view-transition-name을 붙인다 — 이 이름이 있어야 브라우저가
+ * "같은 것이 옮겨갔다"를 알고 개별 morph를 만든다. 이름은 문서 안에서 유일해야
+ * 하므로 면(prefix)을 붙이고, componentId의 CSS 밖 문자는 치환한다.
+ */
+private fun nameForMorph(root: HTMLElement, prefix: String) {
+    root.querySelectorAll("[data-component-id]").asList().forEach { node ->
+        val el = node as? HTMLElement ?: return@forEach
+        val id = el.getAttribute("data-component-id") ?: return@forEach
+        el.style.asDynamic().viewTransitionName =
+            prefix + id.replace(Regex("[^A-Za-z0-9_-]"), "-")
     }
 }
 
@@ -147,6 +190,9 @@ private fun renderWatch() {
         plan,
         RenderContext(WATCH_DEVICE, "observe", confirmed = true, connected = ClientState.connected),
     )
+    // 전환 이름은 문서 전체에서 유일해야 한다 — 같은 컴포넌트가 두 면에 있으므로
+    // 면마다 다른 접두를 쓴다. 겹치면 브라우저가 전환 자체를 건너뛴다.
+    nameForMorph(pane, "w-")
 }
 
 /** 자동 적응이 키보드 사용자의 자리를 빼앗지 않게 한다 (HIG §10). */

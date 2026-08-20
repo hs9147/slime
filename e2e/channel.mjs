@@ -78,6 +78,12 @@ async function run(page) {
     window.__spoken = [];
     const synth = window.speechSynthesis;
     if (synth) synth.speak = (u) => window.__spoken.push({ text: u.text, lang: u.lang });
+    // 계획 사이 형태 전환이 실제로 시작되는지도 호출로 기록한다
+    window.__morphs = 0;
+    const svt = document.startViewTransition?.bind(document);
+    if (svt) {
+      document.startViewTransition = (cb) => { window.__morphs += 1; return svt(cb); };
+    }
   });
 
   await page.goto(`${BASE}/index.html`);
@@ -142,6 +148,13 @@ async function run(page) {
   check(
     '변경 이유가 표시된다',
     (await page.textContent('#app .explanation')).includes('걷는 중'),
+  );
+  // 5-0. 계획이 바뀔 때 화면이 흘러 옮겨간다 — 형태 전환이 실제로 시작됐다.
+  //      (첫 도착은 옮겨올 옛 화면이 없으므로 전환하지 않는다 — 그래서 재계획 뒤에 본다)
+  check(
+    '재계획이 형태 전환으로 그려진다',
+    (await page.evaluate(() => window.__morphs)) >= 1,
+    `${await page.evaluate(() => window.__morphs)}회`,
   );
   await page.locator('#toggle-walking').uncheck();
   await page.waitForTimeout(500);
@@ -233,6 +246,35 @@ async function run(page) {
   check('터치 표면은 더 크게 잡는다', touch.h > mouse.h, `${mouse.h} → ${touch.h}`);
   check('다크 모드를 스스로 따른다', dark.bg !== mouse.bg && dark.body !== 'rgb(255, 255, 255)', dark.body);
   check('좁은 화면에서 가로 스크롤이 없다', !narrow.overflow);
+
+  // 6-1a. 움직임을 줄여 달라는 것도 표면 특성이다 — 형태 전환·입장·마이크로 모션이
+  //       전부 멈춘다. 접근성 설정은 하드 제약이므로 이것도 표시만이 아니라 동작으로 본다.
+  {
+    const ctx = await page.context().browser().newContext({ reducedMotion: 'reduce' });
+    const q = await ctx.newPage();
+    await q.addInitScript(() => {
+      window.__morphs = 0;
+      const svt = document.startViewTransition?.bind(document);
+      if (svt) {
+        document.startViewTransition = (cb) => { window.__morphs += 1; return svt(cb); };
+      }
+    });
+    await q.goto(`${BASE}/index.html`);
+    await q.waitForSelector('#app .ui-plan');
+    await q.locator('#toggle-walking').check();
+    await q.locator('#app .explanation', { hasText: '걷는 중' }).waitFor({ timeout: 5_000 });
+    check('모션 감소면 형태 전환을 생략한다', (await q.evaluate(() => window.__morphs)) === 0);
+    check(
+      '모션 감소면 입장·크기 전환도 멈춘다',
+      await q.evaluate(() => {
+        const section = document.querySelector('#app .ui-plan section');
+        const action = document.querySelector('#app .semantic-action');
+        return getComputedStyle(section).animationName === 'none'
+          && getComputedStyle(action).transitionDuration.split(',').every((d) => parseFloat(d) === 0);
+      }),
+    );
+    await ctx.close();
+  }
 
   // 6-2. 사용자가 화면을 고정하면 맥락 적응이 멈추되, 보호는 그대로다.
   await page.locator('#toggle-fixed').check();
