@@ -57,6 +57,9 @@ private object ClientState {
     /** 마지막으로 낭독한 계획. 재렌더마다 다시 읽으면 소음이다. */
     var spokenPlanId: String? = null
 
+    /** 연결된 채널 목록 = 메뉴. 계획이 아니므로 계획 상태와 따로 둔다. */
+    var channels: JsonObject? = null
+
     /** 정책이 변경을 막았을 때의 설명. 화면은 그대로 두고 이것만 얹는다. */
     var blockedExplanation: String? = null
 }
@@ -180,6 +183,25 @@ private fun adoptComposeField(app: HTMLElement) {
     ClientState.draftPolicy =
         DraftPolicy.from(field.getAttribute("data-draft")) ?: DraftPolicy.PERSISTED
     ClientState.draftText?.let { field.value = it }
+}
+
+/**
+ * 메뉴 셸을 그린다. **계획과 따로 그린다** — 채널 목록은 계획이 아니므로
+ * 계획이 다시 오지 않아도 서 있고, 계획이 막혀도(`ui-blocked`) 사라지지 않는다.
+ *
+ * 고른 칸은 Hub로 보낸다. 목록만 그리고 고르면 아무 일도 안 일어나면
+ * 그것은 메뉴가 아니라 **메뉴 그림**이다.
+ */
+private fun renderMenu() {
+    val host = document.getElementById("menu") as? HTMLElement ?: return
+    host.innerHTML = MenuShell.render(ClientState.channels)
+    host.querySelectorAll(".menu-item").asList().forEach { node ->
+        val button = node as? HTMLElement ?: return@forEach
+        val id = button.getAttribute("data-channel-id") ?: return@forEach
+        button.addEventListener("click", {
+            send("slime.channel.select", buildJsonObject { put("channelId", JsonPrimitive(id)) })
+        })
+    }
 }
 
 /** 알림 면은 조작할 수 없다 — observe로 그려 이 기기가 주 기기가 아님을 드러낸다. */
@@ -331,6 +353,10 @@ private fun onEnvelope(envelope: Envelope) {
                     speakIfPlanned(data)
                 }
             }
+        }
+        "slime.channel.list" -> {
+            ClientState.channels = data
+            renderMenu()
         }
         "slime.ui-distribution" -> {
             val roles = (data?.get("assignments") as? kotlinx.serialization.json.JsonArray)

@@ -101,7 +101,66 @@ private data class DemoContext(
     val bigTargets: Boolean = false,
     /** 형태 고정 — 맥락 최적화를 멈춘다. 보호(가림·확인)와 표면 제약은 그대로다. */
     val fixedLayout: Boolean = false,
+    /** 지금 보고 있는 채널 = 메뉴에서 고른 칸. 되돌리기 스냅샷에 함께 들어간다. */
+    val channelId: String = "ch.society",
 )
+
+/**
+ * 연결된 채널 하나 — **메뉴 한 칸이 된다** (`IR-11`·`IR-13` ①).
+ *
+ * 프로덕션에서는 society `GET /channels`가 낸다. `participantId`를 받지 않고
+ * **토큰이 가리키는 사람의 채널만** 오므로, 여기 있는 것이 곧 그 사람의 메뉴다.
+ *
+ * **[label]은 society가 낸다.** `kind`(`C1`~`C4`)를 화면 문자열로 바꾸는 표를
+ * 렌더러에도 여기에도 두지 않는다 — `agentTier.label`에서 정한 선(`V-4`)이 그대로
+ * 걸린다. `kind`는 화면에 나가지 않고 분류로만 실린다.
+ *
+ * **terra가 없는 것이 규칙의 산물이다** — 채널 멤버가 아니라 이벤트 수신자라서
+ * 목록에 나오지 않는다. 메뉴에서 빼는 코드가 따로 있는 것이 아니다.
+ */
+private data class ChannelSpec(
+    val channelId: String,
+    val kind: String,
+    val label: String,
+    /** 이 채널에서 내용을 내는 에이전트. 채널마다 다르므로 선택이 화면을 바꾼다. */
+    val agentId: String,
+    val contentRole: String,
+    val contentLabel: String,
+    val summary: String,
+    val details: List<String> = emptyList(),
+)
+
+private val DEMO_CHANNELS = listOf(
+    ChannelSpec(
+        "ch.society", "C1", "우리 파티", "mentor.travel",
+        "optionComparison", "여행 일정 후보 비교",
+        "3박 4일 · 8월 12–15일 · 예상 1,240,000원",
+        listOf(
+            "항공: 대한항공 KE001 08:40 출발",
+            "숙소: 명동 호텔 2박, 강릉 펜션 1박",
+            "이동: 서울–강릉 KTX 왕복 포함",
+        ),
+    ),
+    ChannelSpec(
+        "ch.guild", "C4", "등산 길드", "society.channel",
+        "guildNotice", "길드 공지", "이번 주 정기 모임은 토요일 오전 7시입니다",
+    ),
+    ChannelSpec(
+        "ch.mentor", "C3", "mentor", "mentor.travel",
+        "mentorAdvice", "mentor 조언", "일정이 이틀째에 몰려 있습니다 — 하나를 셋째 날로 옮기면 여유가 생깁니다",
+    ),
+    ChannelSpec(
+        "ch.afo", "C3", "afo", "afo.advisor",
+        "afoNote", "afo 검토", "제안한 일정에 확인이 필요한 항목이 둘 있습니다",
+    ),
+    ChannelSpec(
+        "ch.ethos", "C3", "ethos", "ethos.advisor",
+        "ethosNote", "ethos 검토", "이 결정은 파티 전원에게 비용이 걸립니다",
+    ),
+)
+
+private fun channelOf(id: String): ChannelSpec =
+    DEMO_CHANNELS.firstOrNull { it.channelId == id } ?: DEMO_CHANNELS.first()
 
 /** 연결 하나의 데모 상태. 프로덕션에서는 Context Graph·User Settings가 대신한다. */
 private class Session {
@@ -198,27 +257,26 @@ private class Session {
     }
 }
 
-/** 여행 도메인 에이전트의 제안. */
-private fun travelProposal() = IntentProposal(
+/**
+ * 고른 채널의 내용 제안. **메뉴를 바꾸면 이것이 바뀐다** — 목록만 그리고 고르면
+ * 아무 일도 안 일어나면 그것은 메뉴가 아니라 메뉴 그림이다.
+ */
+private fun channelProposal(channel: ChannelSpec) = IntentProposal(
     proposalId = "demo-web",
     taskId = TASK_ID,
-    agentId = "mentor.travel",
+    agentId = channel.agentId,
     trustTier = "domain",
     components = listOf(
         ProposalComponent(
-            role = "optionComparison",
-            contentRef = "artifact://travel/options/7",
+            role = channel.contentRole,
+            contentRef = "artifact://${channel.channelId}/1",
             actions = listOf("select", "expand", "save"),
             risk = "low",
             privacy = "personal",
-            label = "여행 일정 후보 비교",
+            label = channel.contentLabel,
             servesNode = "itineraryReview",
-            summary = "3박 4일 · 8월 12–15일 · 예상 1,240,000원",
-            details = listOf(
-                "항공: 대한항공 KE001 08:40 출발",
-                "숙소: 명동 호텔 2박, 강릉 펜션 1박",
-                "이동: 서울–강릉 KTX 왕복 포함",
-            ),
+            summary = channel.summary,
+            details = channel.details,
             actionLabels = mapOf(
                 "select" to "이 일정 선택",
                 "expand" to "자세히 보기",
@@ -289,8 +347,12 @@ private fun Session.composeProposal() = IntentProposal(
 )
 
 /** Agent Fusion을 실제로 태운다 — 제안이 하나여도 같은 경로를 지난다. */
-private fun Session.fusedProposal(): AgentFusion.Result =
-    fusion.fuse(listOf(travelProposal(), weatherProposal(), composeProposal()))
+private fun Session.fusedProposal(): AgentFusion.Result {
+    val channel = channelOf(context.channelId)
+    // 날씨는 여행 채널에만 얹는다 — 길드 공지 옆의 강릉 소나기는 맥락이 아니라 소음이다
+    val extras = if (channel.channelId == "ch.society") listOf(weatherProposal()) else emptyList()
+    return fusion.fuse(listOf(channelProposal(channel)) + extras + composeProposal())
+}
 
 /** 같은 작업을 웹과 워치 두 표면에 동시에 배치한다. */
 private fun Session.distributeNow(): Distribution = planner.distribute(
@@ -326,6 +388,11 @@ private fun demoAttribution(): Map<String, AgentAttribution> {
         "mentor.travel" to AgentAttribution(AgentTier("certified", "공인", now), solo),
         // 두 값이 화면에서 어떻게 다른지 보이도록 하나는 등록으로 둔다
         "weather.advisor" to AgentAttribution(AgentTier("registered", "등록", now), solo),
+        "afo.advisor" to AgentAttribution(AgentTier("registered", "등록", now), solo),
+        "ethos.advisor" to AgentAttribution(
+            AgentTier("certified", "공인", now),
+            BearingParty("party:channel.42", "채널 42"),
+        ),
         "society.channel" to AgentAttribution(
             AgentTier("certified", "공인", now),
             BearingParty("party:channel.42", "채널 42"),
@@ -507,7 +574,39 @@ fun Application.slimeHub(webDist: String?) {
                 }
             }
 
+            /**
+             * 연결된 채널 목록 = 메뉴. **계획이 아니다.**
+             *
+             * 셸은 `UIPlan` 계약 밖이므로(회신 §1) 계획 봉투로 싣지 않는다 —
+             * `taskId`도 `revertToken`도 없는 것을 계획이라 부르면 방어선이
+             * 지키는 것이 형식만 남는다. 채널 프로토콜의 봉투 하나로 보내고
+             * **계약 스키마는 늘지 않는다.**
+             */
+            suspend fun pushChannels() {
+                push(
+                    Envelope(
+                        id = session.nextId("chan"),
+                        type = "slime.channel.list",
+                        source = "hub.society",
+                        taskId = TASK_ID,
+                        data = buildJsonObject {
+                            put("selected", JsonPrimitive(session.context.channelId))
+                            put("channels", kotlinx.serialization.json.buildJsonArray {
+                                DEMO_CHANNELS.forEach { c ->
+                                    add(buildJsonObject {
+                                        put("channelId", JsonPrimitive(c.channelId))
+                                        put("kind", JsonPrimitive(c.kind))
+                                        put("label", JsonPrimitive(c.label))
+                                    })
+                                }
+                            })
+                        },
+                    )
+                )
+            }
+
             pushRenderContext()
+            pushChannels()
             pushPlan()
 
             for (frame in incoming) {
@@ -516,6 +615,18 @@ fun Application.slimeHub(webDist: String?) {
                     ?: continue
                 val data = envelope.data as? JsonObject
                 when (envelope.type) {
+                    "slime.channel.select" -> {
+                        // 메뉴를 고른 것은 사용자의 이동이지 자동 적응이 아니다.
+                        // 그래도 되돌릴 자리는 박는다 — 채널이 스냅샷 안에 있으므로
+                        // "원래대로"가 고르기 전 화면으로 돌아간다.
+                        val picked = data?.str("channelId")
+                        if (picked == null || picked == session.context.channelId) continue
+                        session.mark()
+                        session.context = session.context.copy(
+                            channelId = channelOf(picked).channelId,
+                            confirmed = false,
+                        )
+                    }
                     "slime.context.fact" -> {
                         // 바꾸기 전 상태를 되돌릴 자리로 박는다 — 이 계획의 revertToken이 된다
                         session.mark()
@@ -584,6 +695,9 @@ fun Application.slimeHub(webDist: String?) {
                     else -> continue
                 }
                 pushRenderContext()
+                // 채널은 스냅샷 안에 있다 — "원래대로"가 고르기 전 채널로 돌아가면
+                // 메뉴의 선택 표시도 함께 돌아와야 화면이 사실을 말한다.
+                pushChannels()
                 pushPlan()
             }
         }

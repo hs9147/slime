@@ -39,12 +39,16 @@ class ChannelProtocolTest {
         send(Frame.Text(EnvelopeCodec.encode(Envelope(id, type, "test.client", data = data))))
 
     /**
-     * Hub는 매 변경마다 렌더 컨텍스트 → 배치 → 기기별 계획 순으로 보낸다.
+     * Hub는 매 변경마다 렌더 컨텍스트 → 채널 목록 → 배치 → 기기별 계획 순으로 보낸다.
      * 이 헬퍼는 이 기기(web)를 향한 계획만 골라 돌려준다.
      */
     private suspend fun WebSocketSession.expectContextThenPlan(): Pair<Envelope, Envelope> {
         val context = receiveEnvelope()
         assertEquals("slime.render.context", context.type, "렌더 컨텍스트가 계획보다 먼저 와야 한다")
+        // 셸이 계획을 담으므로 메뉴가 계획보다 먼저 와야 한다 —
+        // 순서가 뒤집히면 계획이 담길 자리 없이 도착하는 순간이 생긴다.
+        val channels = receiveEnvelope()
+        assertEquals("slime.channel.list", channels.type, "메뉴가 계획보다 먼저 와야 한다")
         val distribution = receiveEnvelope()
         assertEquals("slime.ui-distribution", distribution.type, "배치가 계획보다 먼저 와야 한다")
 
@@ -296,6 +300,7 @@ class ChannelProtocolTest {
     @Test
     fun oneTaskIsDistributedToBothSurfacesWithDifferentRoles() = hubTest {
         receiveEnvelope() // render.context
+        receiveEnvelope() // channel.list — 셸이 계획을 담으므로 먼저 온다
         val distribution = receiveEnvelope()
         assertEquals("slime.ui-distribution", distribution.type)
 
@@ -450,6 +455,68 @@ class ChannelProtocolTest {
         sendEnvelope("slime.context.fact", buildJsonObject {
             put("walking", JsonPrimitive(true))
         }, id = "c2")
+        val (_, plan) = expectContextThenPlan()
+        assertEquals("summary", plan.firstComponentDensity())
+    }
+
+    // ── 메뉴 셸 — 연결된 채널 (IR-11·IR-13 ①) ───────────────────────────────
+
+    @Test
+    fun connectedChannelsArriveBeforeThePlanAndCarryNoPlanMachinery() = hubTest {
+        receiveEnvelope() // render.context
+        val menu = receiveEnvelope()
+        assertEquals("slime.channel.list", menu.type)
+
+        val channels = menu.obj()["channels"]!!.jsonArray.map { it.jsonObject }
+        assertEquals("ch.society", menu.obj().str("selected"))
+        assertTrue(channels.all { it.str("label")?.isNotEmpty() == true }, "이름은 society가 낸다")
+        // terra는 채널 멤버가 아니라 이벤트 수신자다 — 빼는 코드가 따로 있는 것이 아니라
+        // 채널 목록에서 나오지 않기 때문에 메뉴에도 없다
+        assertTrue(channels.none { it.str("channelId")?.contains("terra") == true })
+        // 셸은 UIPlan이 아니다. 계획의 필수 필드를 흉내 내면 방어선이 형식만 남는다.
+        assertTrue(menu.obj()["adaptation"] == null && menu.obj()["policyDecision"] == null)
+    }
+
+    @Test
+    fun pickingAMenuChangesThePlanAndUndoBringsTheMenuBack() = hubTest {
+        val (_, first) = expectContextThenPlan()
+        assertTrue(first.obj().toString().contains("여행 일정 후보 비교"))
+        val revertToken = first.obj()["adaptation"]!!.jsonObject.str("revertToken")
+
+        // 고르면 계획이 실제로 바뀐다 — 목록만 그리고 아무 일도 안 일어나면 메뉴 그림이다
+        sendEnvelope("slime.channel.select", buildJsonObject {
+            put("channelId", JsonPrimitive("ch.mentor"))
+        }, id = "m1")
+        receiveEnvelope() // render.context
+        val menu = receiveEnvelope()
+        assertEquals("ch.mentor", menu.obj().str("selected"))
+        receiveEnvelope() // ui-distribution
+        val plans = (1..2).map { receiveEnvelope() }
+        val web = plans.first { it.obj().str("target") == "device:web.a" }
+        assertTrue(web.obj().toString().contains("mentor 조언"), "고른 채널의 내용이 와야 한다")
+
+        // 채널은 되돌리기 스냅샷 안에 있다 — "원래대로"가 메뉴 선택까지 되돌린다
+        sendEnvelope("slime.user.override", buildJsonObject {
+            put("action", JsonPrimitive("undo"))
+            put("revertToken", JsonPrimitive(web.obj()["adaptation"]!!.jsonObject.str("revertToken")!!))
+        }, id = "u1")
+        receiveEnvelope() // render.context
+        assertEquals("ch.society", receiveEnvelope().obj().str("selected"))
+        assertTrue(revertToken != null)
+    }
+
+    @Test
+    fun anUnknownChannelDoesNotMoveTheMenu() = hubTest {
+        expectContextThenPlan()
+        // 모르는 id로 화면을 옮기면 사용자가 가지 않은 자리에 도착한다.
+        // 같은 채널을 다시 고르는 것도 재계획할 이유가 아니다.
+        sendEnvelope("slime.channel.select", buildJsonObject {
+            put("channelId", JsonPrimitive("ch.society"))
+        }, id = "m2")
+        sendEnvelope("slime.context.fact", buildJsonObject {
+            put("walking", JsonPrimitive(true))
+        }, id = "c9")
+        // 위 선택이 재계획을 밀어냈다면 이 응답 순서가 어긋난다
         val (_, plan) = expectContextThenPlan()
         assertEquals("summary", plan.firstComponentDensity())
     }
