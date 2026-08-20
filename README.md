@@ -30,13 +30,15 @@
 
 | 층 | 누가 정하는가 | 예 | 설명을 붙이는가 |
 |---|---|---|---|
-| 표면 특성 | **렌더러가 스스로 파악** | 터치 여부, 화면 폭, 다크 모드, 대비 선호 | 아니다 — 사용자가 이미 자기 기기에 정해 둔 것이다 |
+| 표면 특성 | **렌더러가 스스로 파악** | 터치 여부, 화면 폭, 다크 모드, 대비 선호, **모션 감소** | 아니다 — 사용자가 이미 자기 기기에 정해 둔 것이다 |
 | 상황 추정 | 계획 | 걷는 중, 한 손, 화면을 볼 수 없음 | **그렇다** — 짐작으로 바꾼 것이므로 |
 | 사용자 설정 | 사용자 | **화면 고정/가변**, 목표 크기 | 앞의 둘을 이긴다 |
 
 `userSettings.adaptation`을 `fixed`로 두면 맥락 최적화가 멈춘다 — 계약의 `adaptationLevel` 어휘를 그대로 쓴다. **고정은 취향이고 가림·확인은 보호이므로, 고정이 보호를 끄지 못한다.** 표면 제약도 사실이라 손목에 상세를 밀어 넣지 못한다.
 
 첫 층은 `renderer-web/src/jsMain/resources/slime-renderer.css`가 담당한다. 소비자는 그대로 쓰거나 `--slime-*` 토큰만 덮어쓴다.
+
+이름이 곧 시각 언어다 — **계획이 바뀌면 화면은 다시 그려지는 것이 아니라 흘러 옮겨간다.** 같은 컴포넌트는 옛 자리에서 새 자리로 이동하고, 걷기 시작해 커진 버튼은 커지는 것이 보인다. 움직임은 설명의 연장이라 `explanation`의 문장과 화면이 같은 말을 하며, 사실(경고·출처·차단 사유)은 움직임을 기다리지 않는다. `prefers-reduced-motion`이면 전부 멈춘다 — 그것도 표면 특성이다. [지침 §10.1](docs/slime-ui-guidelines.md).
 
 ## 실행
 
@@ -79,6 +81,7 @@ java -Dslime.port=8080 -Dslime.webdist=<정적 파일 경로> -jar hub-dev-all.j
 | 문서 | 내용 |
 |---|---|
 | [아키텍처](docs/slime-architecture.md) | Hub 배치, 전송 추상화, ADR |
+| [ADR-1 결정 재료](docs/adr-1-materials.md) | Hub 운영 형태별 인증·영속화·다중 사용자 — 주관자가 고를 수 있게 |
 | [UI 가이드라인](docs/slime-ui-guidelines.md) | 화면이 지켜야 할 약속과 구현 대응표 |
 | [플랫폼 지원 검토](docs/platform-support-review.md) | 웹·iOS 타당성 |
 | [society 요청서](docs/society-ui-requirements.md) · [회신](docs/society-ui-requirements-answer.md) | 소비자와의 계약 왕복 |

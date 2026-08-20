@@ -42,6 +42,27 @@
   /* 글자 — rem이라 사용자가 키운 기본 글꼴이 그대로 반영된다 */
   --slime-text: 0.95rem;
   --slime-text-small: 0.8rem;
+
+  /*
+   * 형태와 움직임 — slime의 시각 언어.
+   *
+   * 계획이 바뀌면 화면은 다시 그려지는 것이 아니라 **흘러 옮겨간다**. 움직임은
+   * 장식이 아니라 설명의 연장이다: explanation이 말로 하는 것("걷는 중으로 보여
+   * 버튼을 키웠습니다")을 움직임이 눈으로 보여준다 — 커진 버튼이 *어디서* 커졌는지.
+   *
+   * 그래서 규칙도 설명과 같다. 사실(경고·출처·차단 사유)을 지연시키거나 가리는
+   * 움직임은 없고, prefers-reduced-motion이면 전부 멈춘다 — 그것은 표면 특성이라
+   * 사용자가 이미 자기 기기에 정해 둔 것이다.
+   */
+  --slime-radius: 14px;
+  --slime-radius-small: 9px;
+  --slime-shadow: 0 1px 2px rgba(15, 23, 32, 0.05), 0 5px 18px rgba(15, 23, 32, 0.06);
+  --slime-shadow-raised: 0 2px 4px rgba(15, 23, 32, 0.08), 0 10px 28px rgba(15, 23, 32, 0.11);
+  --slime-motion-fast: 140ms;
+  --slime-motion: 260ms;
+  --slime-motion-slow: 420ms;
+  --slime-ease: cubic-bezier(0.22, 1, 0.36, 1);          /* 빠르게 떠나 부드럽게 도착 */
+  --slime-ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1); /* 미세한 살아 있음 — 과장 금지 */
 }
 
 /* 1-a. 터치 표면은 손가락이 목표다 — 마우스보다 큰 기본값에서 시작한다 */
@@ -53,7 +74,19 @@
   }
 }
 
-/* 1-b. 다크 모드는 사용자가 이미 정해 둔 것이다 — 묻지 않고 따른다 */
+/* 1-b. 움직임을 줄여 달라는 것도 사용자가 이미 정해 둔 것이다 — 전부 멈춘다.
+       렌더러 코드도 같은 질의를 보고 계획 사이 형태 전환을 생략한다. */
+@media (prefers-reduced-motion: reduce) {
+  .ui-plan *, .ui-plan, .semantic-action, .explain-undo-chip, .compose-area textarea {
+    animation: none !important;
+    transition: none !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(root),
+  ::view-transition-new(root) { animation: none !important; }
+}
+
+/* 1-c. 다크 모드는 사용자가 이미 정해 둔 것이다 — 묻지 않고 따른다 */
 @media (prefers-color-scheme: dark) {
   :root {
     --slime-fg: #e8eaed;
@@ -72,10 +105,13 @@
     --slime-notice-bg: #23272d;
     --slime-warn-bg: #3a2320;
     --slime-warn-fg: #f2b3ac;
+    /* 어두운 바탕에서 그림자는 안 보인다 — 깊이는 더 짙은 그림자보다 면 대비로 만든다 */
+    --slime-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 20px rgba(0, 0, 0, 0.30);
+    --slime-shadow-raised: 0 2px 4px rgba(0, 0, 0, 0.45), 0 12px 32px rgba(0, 0, 0, 0.40);
   }
 }
 
-/* 1-c. 대비를 더 원하는 사용자에게는 더 준다 */
+/* 1-d. 대비를 더 원하는 사용자에게는 더 준다 */
 @media (prefers-contrast: more) {
   :root {
     --slime-fg-muted: var(--slime-fg);
@@ -85,13 +121,39 @@
   }
 }
 
+/*
+ * 계획 사이 형태 전환(View Transitions). 렌더러가 컴포넌트마다
+ * view-transition-name을 붙이므로, 같은 컴포넌트는 계획이 바뀔 때
+ * 옛 자리에서 새 자리로 **흘러간다** — 사라졌다 다시 나타나지 않는다.
+ */
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: var(--slime-motion); }
+::view-transition-group(*) {
+  animation-duration: var(--slime-motion-slow);
+  animation-timing-function: var(--slime-ease);
+}
+
+/* 첫 도착만 미끄러져 들어온다. 이후의 변화는 형태 전환이 맡는다 —
+   재렌더마다 입장을 반복하면 살아 있는 게 아니라 부산스러운 것이다. */
+@keyframes slime-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to   { opacity: 1; transform: none; }
+}
+.ui-plan section { animation: slime-in var(--slime-motion) var(--slime-ease) backwards; }
+.ui-plan section:nth-child(2) { animation-delay: 45ms; }
+.ui-plan section:nth-child(3) { animation-delay: 90ms; }
+.ui-plan section:nth-child(4) { animation-delay: 135ms; }
+.ui-plan section:nth-child(n+5) { animation-delay: 180ms; }
+.slime-settled .ui-plan section { animation: none; }
+
 .ui-plan section {
   border: 1px solid var(--slime-border);
-  border-radius: 8px;
+  border-radius: var(--slime-radius);
   padding: 12px 14px;
   margin: 0 0 10px;
   background: var(--slime-bg);
   color: var(--slime-fg);
+  box-shadow: var(--slime-shadow);
 }
 .ui-plan h3 { margin: 0 0 4px; font-size: var(--slime-text); }
 .content-line { margin: 2px 0; font-size: var(--slime-text); }
@@ -100,22 +162,36 @@
 .pattern-detail { border-left: 4px solid var(--slime-accent); }
 .pattern-glancecapsule { background: var(--slime-surface); }
 
-/* 2. 계획이 정한 목표 크기가 실제 치수가 되는 자리 */
+/* 2. 계획이 정한 목표 크기가 실제 치수가 되는 자리.
+      크기 전환에 시간을 준다 — 걷기 시작해 버튼이 커지는 순간, 커지는 것이
+      보여야 explanation의 문장과 화면이 같은 말을 한다. */
 .semantic-action {
   margin: 4px var(--slime-target-gap) 4px 0;
   min-height: var(--slime-target-standard);
   padding: 8px 20px;
-  border-radius: 8px;
+  border-radius: var(--slime-radius-small);
   border: 1px solid var(--slime-accent-border);
   background: var(--slime-accent);
   color: var(--slime-on-accent);
   font-size: var(--slime-text);
   cursor: pointer;
+  box-shadow: var(--slime-shadow);
+  transition:
+    min-height var(--slime-motion) var(--slime-ease),
+    padding var(--slime-motion) var(--slime-ease),
+    transform var(--slime-motion-fast) var(--slime-ease-spring),
+    box-shadow var(--slime-motion-fast) var(--slime-ease),
+    background-color var(--slime-motion-fast) var(--slime-ease);
 }
 .semantic-action[data-target="large"] {
   min-height: var(--slime-target-large);
   padding: 12px 24px;
 }
+.semantic-action:hover:not([disabled]) {
+  transform: translateY(-1px);
+  box-shadow: var(--slime-shadow-raised);
+}
+.semantic-action:active:not([disabled]) { transform: scale(0.97); }
 .semantic-action[disabled] {
   background: var(--slime-disabled-bg);
   border-color: var(--slime-disabled-border);
@@ -151,8 +227,15 @@
  */
 .agent-trust { margin: 0 0 6px; font-size: var(--slime-text-small); color: var(--slime-fg-muted); }
 .agent-tier {
-  padding: 1px 6px; border-radius: 999px; background: var(--slime-surface);
+  padding: 1px 8px; border-radius: 999px; background: var(--slime-surface);
   border: 1px solid var(--slime-border); color: var(--slime-fg);
+}
+/* 공인은 색으로도 구분한다 — 값은 계약의 말이고 이 선택자는 표현일 뿐이다.
+   말(공인/등록)은 여전히 계획이 실어 온 것을 그대로 쓴다 (V-4). */
+.agent-tier[data-tier="certified"] {
+  border-color: color-mix(in srgb, var(--slime-accent) 45%, var(--slime-border));
+  background: color-mix(in srgb, var(--slime-accent) 8%, var(--slime-bg));
+  color: var(--slime-accent);
 }
 .tier-evaluated { color: var(--slime-fg-muted); }
 .bearing-party { color: var(--slime-fg-muted); }
@@ -167,14 +250,39 @@
 }
 .reveal-line { margin: 6px 0 0; }
 
-.pattern-privacyveil { border-left: 4px solid var(--slime-fg-muted); }
+/* 가림은 서리 낀 유리처럼 — 내용이 기기에 없다는 사실은 그대로이고(계약이 막는다),
+   "여기 무언가 있는데 지금은 가려져 있다"는 상태가 형태로도 읽히게 한다. */
+.pattern-privacyveil {
+  border-left: 4px solid var(--slime-fg-muted);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--slime-fg-muted) 7%, var(--slime-bg)),
+    var(--slime-bg) 65%
+  );
+}
 .veil-note { margin: 0 0 6px; font-size: var(--slime-text-small); color: var(--slime-fg-muted); }
-.veil-mask { margin: 0; font-size: 1.2rem; letter-spacing: 4px; color: var(--slime-fg-muted); }
+.veil-mask {
+  margin: 0; font-size: 1.2rem; letter-spacing: 4px;
+  color: transparent;
+  text-shadow: 0 0 7px var(--slime-fg-muted); /* 초점이 맞지 않는 점들 — 서리다 */
+}
+@media (prefers-contrast: more) {
+  .veil-mask { color: var(--slime-fg-muted); text-shadow: none; }
+}
 
 .compose-area textarea {
   width: 100%; box-sizing: border-box; font: inherit; font-size: var(--slime-text);
-  padding: 10px; border: 1px solid var(--slime-border); border-radius: 6px;
+  padding: 10px; border: 1px solid var(--slime-border);
+  border-radius: var(--slime-radius-small);
   background: var(--slime-bg); color: var(--slime-fg); resize: vertical;
+  transition:
+    border-color var(--slime-motion-fast) var(--slime-ease),
+    box-shadow var(--slime-motion-fast) var(--slime-ease);
+}
+.compose-area textarea:focus {
+  outline: none;
+  border-color: var(--slime-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--slime-accent) 18%, transparent);
 }
 .compose-area textarea[disabled] { background: var(--slime-surface); color: var(--slime-fg-muted); }
 .draft-note { margin: 6px 0 0; font-size: var(--slime-text-small); color: var(--slime-fg-muted); }
@@ -216,4 +324,18 @@
   margin: 0 0 10px; padding: 8px 12px; font-size: var(--slime-text-small);
   background: var(--slime-notice-bg); border: 1px dashed var(--slime-border);
   border-radius: 8px; color: var(--slime-fg-muted);
+}
+
+/* 키보드 초점은 어디서든 같은 모양으로 보인다. box-shadow는 강제 색상 모드에서
+   사라지므로, 거기서는 시스템 outline이 대신 선다. */
+.semantic-action:focus-visible,
+.explain-undo-chip .undo:focus-visible,
+.observe-notice .takeover:focus-visible,
+.confirm-banner button:focus-visible,
+.progressive-reveal summary:focus-visible {
+  outline: 2px solid var(--slime-accent);
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .compose-area textarea:focus { outline: 2px solid; }
 }
