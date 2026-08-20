@@ -310,6 +310,13 @@ private fun Session.distributeNow(): Distribution = planner.distribute(
  * 제안에 담지 않고 여기 두는 이유는 하나다: 자기 등급을 자기가 선언하는 필드를
  * 만들지 않는다(카드 규격 §4). `travelProposal()`이 이 값을 실어 보낼 수 있으면
  * 에이전트가 스스로 공인을 주장할 수 있다는 뜻이 된다.
+ *
+ * **모양을 지킬 것 — 이 표는 에이전트 id로 찾는 표이지 `value → label` 표가 아니다.**
+ * `"certified"`와 `"공인"`이 나란히 반복되므로 둘을 매핑으로 뽑아내고 싶어지는데,
+ * 그 순간 **표가 Hub로 옮겨간 것**이 되어 `V-4` 위반이다(`Q6` 회신). Hub는 라벨을
+ * **나르는 자리이지 만드는 자리가 아니다** — 여기 짝지어 적힌 것은 society가 등급과
+ * 표시 문자열을 **한 덩어리로 낸다**는 사실의 재현이지, 등급에서 이름을 얻는 규칙이
+ * 아니다. 진짜 Hub도 society의 산출을 받아 옮기기만 한다.
  */
 private fun demoAttribution(): Map<String, AgentAttribution> {
     // 조회 시점이 곧 판정 시점이다 — 계획마다 새로 뜨는 것이 실제 동작에 가깝다.
