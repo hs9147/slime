@@ -65,6 +65,14 @@ private object ClientState {
 
     /** 정책이 변경을 막았을 때의 설명. 화면은 그대로 두고 이것만 얹는다. */
     var blockedExplanation: String? = null
+
+    /**
+     * Hub가 요청을 거부한 사유. **정책 차단과 다른 사실이라 따로 둔다.**
+     *
+     * 종전에는 `slime.channel.error`를 받는 가지가 아예 없어 **사유가 조용히
+     * 사라졌다** — 빈 메시지를 보내도 아무 일도 안 일어난 것처럼 보였다.
+     */
+    var channelError: String? = null
 }
 
 private lateinit var channel: EnvelopeChannel
@@ -118,6 +126,7 @@ private fun renderCurrent() {
                 DEVICE, ClientState.grant, ClientState.confirmed, ClientState.connected,
                 draftLossImminent = ClientState.lossWarned,
                 blockedExplanation = ClientState.blockedExplanation,
+                channelError = ClientState.channelError,
             ),
         )
         nameForMorph(app, "a-")
@@ -350,6 +359,9 @@ private fun onEnvelope(envelope: Envelope) {
                     ClientState.currentPlan = data
                     // 새 계획이 왔다는 것은 더 이상 막혀 있지 않다는 뜻이다
                     ClientState.blockedExplanation = null
+                    // 거부 사유도 함께 내린다 — 새 계획은 새 상태이고, 옛 거부는
+                    // 더 이상 무엇도 설명하지 않는다. 남겨 두면 화면이 거짓말을 한다
+                    ClientState.channelError = null
                     log("계획 수신: ${data.str("planId")}")
                     renderCurrent()
                     // 수단이 음성이면 실제로 읽는다 — 표시만 하고 말하지 않으면 거짓말이다
@@ -361,6 +373,31 @@ private fun onEnvelope(envelope: Envelope) {
         "slime.channel.list" -> {
             ClientState.channels = data
             renderMenu()
+        }
+        "slime.channel.error" -> {
+            // **Hub가 이미 사람이 읽을 말로 보낸다** — society의 도메인 규칙이
+            // *"역할이 충원되지 않았다"*처럼 한글 사유를 낸다. 렌더러가 고쳐 쓰지 않는다.
+            val reason = data?.str("message").orEmpty()
+            ClientState.channelError = reason
+            log("거부 수신: $reason")
+            if (ClientState.currentPlan != null) {
+                renderCurrent()
+            } else {
+                // 계획이 오기 전에 거부당할 수 있다 — 채널을 고르는 자리가 그렇다.
+                // 유지할 화면이 없으면 그 사실만 알린다 (`slime.ui-blocked`와 같은 처리)
+                val app = document.getElementById("app") as? HTMLElement
+                if (app != null) {
+                    // **문자열로 조립하지 않는다.** 사유는 서버가 준 값이고
+                    // `HtmlRenderer.esc`는 여기서 닿지 않는다 — `textContent`로 넣으면
+                    // 이스케이프할 것 자체가 없다
+                    val notice = document.createElement("div")
+                    notice.setAttribute("class", "channel-error")
+                    notice.setAttribute("role", "alert")
+                    notice.textContent = "요청이 거부되었습니다 — $reason"
+                    app.innerHTML = ""
+                    app.appendChild(notice)
+                }
+            }
         }
         "slime.ui-distribution" -> {
             val roles = (data?.get("assignments") as? kotlinx.serialization.json.JsonArray)
