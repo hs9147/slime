@@ -34,6 +34,9 @@ object PlanRequestJson {
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    /** `contracts/ui-intent-proposal.schema.json`의 `specVersion` 접두 */
+    private const val SPEC_PREFIX = "slime.ui-intent/1."
+
     fun parseRequest(text: String): PlanRequest {
         val root = runCatching { json.parseToJsonElement(text).jsonObject }
             .getOrElse { throw ParseException("JSON 객체가 아니다") }
@@ -58,38 +61,63 @@ object PlanRequestJson {
         snapshotRef = obj.str("snapshotRef"),
     )
 
-    private fun parseProposal(obj: JsonObject): IntentProposal = IntentProposal(
-        proposalId = obj.str("proposalId"),
-        taskId = obj.str("taskId"),
-        agentId = obj.str("agentId"),
-        trustTier = obj.str("trustTier"),
-        components = obj.arrayOrEmpty("components").map { parseComponent(it.asObject("components[]")) },
-        preferredDensity = obj.strOrNull("preferredDensity")?.let { density(it) } ?: Density.STANDARD,
-        // **비어 있으면 시각으로 떨어뜨리지 않는다.** 키가 없는 것(기본값)과 빈 배열을
-        // 가른다 — 빈 배열은 *"어떤 수단도 허용하지 않는다"*이고 그것은 계획이 서지 않는 뜻이다
-        allowedModalities = obj["allowedModalities"]?.let { element ->
-            element.asArray("allowedModalities").map { modality(it.string("allowedModalities[]")) }.toSet()
-        } ?: setOf(Modality.VISUAL),
-        mustShow = obj.stringsOrEmpty("mustShow"),
-        mustNotExpose = obj.stringsOrEmpty("mustNotExpose"),
-        requiresConfirmation = obj.boolOr("requiresConfirmation", false),
-        confidence = obj.double("confidence"),
-        expiresAt = obj.str("expiresAt"),
-    )
+    /**
+     * **계약 형식을 받는다** — `contracts/ui-intent-proposal.schema.json`.
+     *
+     * **`IntentProposal`(Kotlin)과 모양이 다르다.** 계약은 에이전트가 제출하는 형식이고
+     * Kotlin 타입은 Hub 내부 표현이다 — `agent`가 객체이고, 조각이 `semanticComponents`이며,
+     * 표현 선호와 제약이 각각 하나로 묶여 있다. **받는 쪽이 계약을 따르는 것이 맞다.**
+     *
+     * **계약에 없는 것은 여기서 오지 않는다.** `label`·`summary`·`details`·`sourceAgent`는
+     * Kotlin 타입에 있지만 계약(`additionalProperties: false`)에는 없다 —
+     * **Hub가 채우는 자리**이지 제출자가 보내는 값이 아니다.
+     */
+    private fun parseProposal(obj: JsonObject): IntentProposal {
+        // **`specVersion`을 본다.** 계약의 필수 필드이고, 형식이 바뀌면 여기서 걸려야
+        // 한다 — 안 보면 다음 판이 조용히 섞인다
+        val version = obj.str("specVersion")
+        if (!version.startsWith(SPEC_PREFIX)) {
+            throw ParseException("모르는 제안 형식: " + version)
+        }
 
+        val agent = obj.obj("agent")
+        val presentation = obj.objOrNull("preferredPresentation")
+        val constraints = obj.objOrNull("constraints")
+
+        return IntentProposal(
+            proposalId = obj.str("proposalId"),
+            taskId = obj.str("taskId"),
+            agentId = agent.str("id"),
+            trustTier = agent.str("trustTier"),
+            components = obj.arrayOrEmpty("semanticComponents")
+                .map { parseComponent(it.asObject("semanticComponents[]")) },
+            preferredDensity = presentation?.strOrNull("density")?.let { density(it) }
+                ?: Density.STANDARD,
+            // **비어 있으면 시각으로 떨어뜨리지 않는다.** 키가 없는 것(기본값)과 빈 배열을
+            // 가른다 — 빈 배열은 "어떤 수단도 허용하지 않는다"이고 계획이 서지 않는 뜻이다
+            allowedModalities = presentation?.get("modalities")?.let { element ->
+                element.asArray("modalities").map { modality(it.string("modalities[]")) }.toSet()
+            } ?: setOf(Modality.VISUAL),
+            mustShow = constraints?.stringsOrEmpty("mustShow") ?: emptyList(),
+            mustNotExpose = constraints?.stringsOrEmpty("mustNotExpose") ?: emptyList(),
+            requiresConfirmation = constraints?.boolOr("requiresConfirmation", false) ?: false,
+            confidence = obj.double("confidence"),
+            expiresAt = obj.str("expiresAt"),
+        )
+    }
+
+    /**
+     * 계약의 `semanticComponents[]`.
+     *
+     * **`risk`·`privacy`가 필수다** — 계약이 그렇게 적고 있고, 기본값으로 메우면
+     * **위험도를 말하지 않은 조각이 "낮음"으로 들어간다.**
+     */
     private fun parseComponent(obj: JsonObject): ProposalComponent = ProposalComponent(
         role = obj.str("role"),
         contentRef = obj.str("contentRef"),
         actions = obj.stringsOrEmpty("actions"),
-        risk = obj.strOr("risk", "low"),
-        privacy = obj.strOr("privacy", "personal"),
-        label = obj.strOrNull("label"),
-        summary = obj.strOrNull("summary"),
-        details = obj.stringsOrEmpty("details"),
-        actionLabels = obj.objOrNull("actionLabels")
-            ?.mapValues { (key, value) -> value.string("actionLabels.$key") } ?: emptyMap(),
-        sourceAgent = obj.strOrNull("sourceAgent"),
-        confidence = obj.doubleOrNull("confidence"),
+        risk = obj.str("risk"),
+        privacy = obj.str("privacy"),
     )
 
     private fun parseDevice(obj: JsonObject): DeviceView =

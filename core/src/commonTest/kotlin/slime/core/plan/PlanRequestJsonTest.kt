@@ -14,15 +14,20 @@ import kotlin.test.assertTrue
  */
 class PlanRequestJsonTest {
 
+    /** `contracts/ui-intent-proposal.schema.json` 형식 그대로 */
     private val minimal = """
         {
           "taskId": "task-1", "stateVersion": 3, "trigger": "userAction",
           "snapshotRef": "snapshot://x",
           "proposal": {
-            "proposalId": "p-1", "taskId": "task-1", "agentId": "agent:a",
-            "trustTier": "community", "confidence": 0.9,
-            "expiresAt": "2030-01-01T00:00:00Z",
-            "components": [{ "role": "summary", "contentRef": "artifact://x/1" }]
+            "specVersion": "slime.ui-intent/1.0",
+            "proposalId": "p-1", "taskId": "task-1",
+            "agent": { "id": "agent:a", "version": "1.0.0", "trustTier": "community" },
+            "confidence": 0.9, "expiresAt": "2030-01-01T00:00:00Z",
+            "semanticComponents": [
+              { "role": "summary", "contentRef": "artifact://x/1",
+                "risk": "low", "privacy": "personal" }
+            ]
           },
           "target": { "deviceRef": "device:web", "surface": "web" }
         }
@@ -43,7 +48,7 @@ class PlanRequestJsonTest {
     fun missingRequiredFieldThrows() {
         // **기본값으로 메우지 않는다.** `taskId` 없는 요청이 통과하면 계획이 엉뚱한
         // 작업에 붙고, 그것은 화면에서 정상으로 보인다
-        val without = minimal.replace("\"taskId\": \"task-1\", ", "")
+        val without = minimal.replace("\"taskId\": \"task-1\", \"stateVersion\": 3, ", "")
         assertFailsWith<PlanRequestJson.ParseException> { PlanRequestJson.parseRequest(without) }
     }
 
@@ -51,7 +56,10 @@ class PlanRequestJsonTest {
     fun unknownVocabularyThrows() {
         // 계약에 없는 낱말을 기본값으로 떨어뜨리면 **보내는 쪽의 오타가
         // "기본 밀도로 잘 돌았다"가 된다**
-        val typo = minimal.replace("\"confidence\": 0.9", "\"confidence\": 0.9, \"preferredDensity\": \"detailed\"")
+        val typo = minimal.replace(
+            "\"confidence\": 0.9",
+            "\"preferredPresentation\": { \"density\": \"detailed\" }, \"confidence\": 0.9",
+        )
         assertFailsWith<PlanRequestJson.ParseException> { PlanRequestJson.parseRequest(typo) }
     }
 
@@ -61,7 +69,7 @@ class PlanRequestJsonTest {
         // 빈 배열은 "어떤 수단도 허용하지 않는다"이고, 시각으로 메우면 그 뜻이 사라진다
         val empty = minimal.replace(
             "\"confidence\": 0.9",
-            "\"confidence\": 0.9, \"allowedModalities\": []",
+            "\"preferredPresentation\": { \"modalities\": [] }, \"confidence\": 0.9",
         )
         assertTrue(PlanRequestJson.parseRequest(empty).proposal.allowedModalities.isEmpty())
     }
@@ -93,5 +101,32 @@ class PlanRequestJsonTest {
                 "\"value\": \"walking\", \"confidence\": 0.9 }], \"target\":",
         )
         assertEquals("walking", PlanRequestJson.parseRequest(scalars).facts[0].value)
+    }
+
+    @Test
+    fun proposalMustCarrySpecVersion() {
+        // 계약의 필수 필드다. 안 보면 **다음 판이 조용히 섞인다**
+        val without = minimal.lineSequence()
+            .filterNot { it.contains("specVersion") }
+            .joinToString("\n")
+        assertFailsWith<PlanRequestJson.ParseException> { PlanRequestJson.parseRequest(without) }
+    }
+
+    @Test
+    fun componentRiskAndPrivacyAreRequired() {
+        // 기본값으로 메우면 **위험도를 말하지 않은 조각이 «낮음»으로 들어간다**
+        val without = minimal.replace("\"risk\": \"low\", \"privacy\": \"personal\"", "\"risk\": \"low\"")
+        assertFailsWith<PlanRequestJson.ParseException> { PlanRequestJson.parseRequest(without) }
+    }
+
+    @Test
+    fun agentIsAnObjectNotFlatFields() {
+        // **계약은 `agent: { id, version, trustTier }`다.** Kotlin 내부 타입의 평면
+        // 필드(`agentId`)로 보내면 받지 않는다 — 그 둘이 갈리는 것이 `§52`의 모양이다
+        val flat = minimal.replace(
+            "\"agent\": { \"id\": \"agent:a\", \"version\": \"1.0.0\", \"trustTier\": \"community\" }",
+            "\"agentId\": \"agent:a\", \"trustTier\": \"community\"",
+        )
+        assertFailsWith<PlanRequestJson.ParseException> { PlanRequestJson.parseRequest(flat) }
     }
 }

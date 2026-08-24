@@ -897,3 +897,47 @@ planId: up-p-1-web | blocked: false
 | 정책 테이블 | ❌ **컴파일된 JSON을 society가 지녀야 한다** — YAML 파서는 `jvmMain`에만 있다 |
 
 **그래서 ①이 섰다고 계획이 바로 도는 것은 아니다.** 다음 자리는 `DeviceView`와 정책 테이블 배포다.
+
+---
+
+## ①-2 정정 — **파서가 계약이 아니라 Kotlin 내부 타입을 받고 있었다** (2026-08-24)
+
+society가 계획을 부르기 시작하면서 `contracts/ui-intent-proposal.schema.json`을 열었고,
+**총괄이 만든 `PlanRequestJson.parseProposal`이 계약과 어긋나 있었다.**
+
+| 계약 | 총괄이 받던 것 |
+|---|---|
+| `specVersion` **필수** | **안 봤다** |
+| `agent: { id, version, trustTier }` | `agentId` · `trustTier` **평면** |
+| `semanticComponents` | `components` |
+| `preferredPresentation.density` · `.modalities` | `preferredDensity` · `allowedModalities` |
+| `constraints.mustShow` 등 | 평면 |
+| `semanticComponents[].risk`·`privacy` **필수** | **기본값으로 메움** |
+
+**Kotlin `IntentProposal`은 Hub 내부 표현이고 계약은 제출 형식이다.**
+총괄이 **내부 표현의 JSON을 받게 만들었다** — 그러면 society가 그 내부 표현을 알아야 하고,
+**`§52`(`agentRef`가 갈린 자리)가 새 이음매에서 한 번 더 난다.**
+
+### 무엇을 고쳤나
+
+`parseProposal`이 **계약 형식을 받는다.** 그리고 시험 셋을 더해 고정했다.
+
+| | |
+|---|---|
+| `specVersion`이 없으면 던진다 | 안 보면 **다음 판이 조용히 섞인다** |
+| `risk`·`privacy`가 없으면 던진다 | 메우면 **위험도를 말하지 않은 조각이 «낮음»으로 들어간다** |
+| **평면 `agentId`를 보내면 던진다** | **그 둘이 갈리는 것이 `§52`의 모양이다** — 시험이 그 방향을 막는다 |
+
+### 계약에 없어서 못 싣는 것 — **이름**
+
+`semanticComponents[]`는 `additionalProperties: false`이고
+`role`·`contentRef`·`actions`·`risk`·`privacy`만 허용한다. **사람이 읽을 이름 칸이 없다.**
+
+Kotlin `ProposalComponent`에는 `label`·`summary`·`details`·`sourceAgent`가 있지만
+**계약에는 없다** — **Hub가 채우는 자리**이지 제출자가 보내는 값이 아니다.
+그래서 society는 이름을 싣지 않고, **계약 밖으로 나가지 않는다.**
+
+> **`AgentFusion`이 `sourceAgent`를 채우는 것과 같은 계열이다.**
+> 제출된 것과 Hub가 붙인 것이 섞이면 **감사에서 누가 낸 말인지 가릴 수 없다.**
+
+**실측:** 단위 전부(`--rerun-tasks`) · e2e `49/49`.
