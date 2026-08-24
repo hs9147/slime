@@ -941,3 +941,45 @@ Kotlin `ProposalComponent`에는 `label`·`summary`·`details`·`sourceAgent`가
 > 제출된 것과 Hub가 붙인 것이 섞이면 **감사에서 누가 낸 말인지 가릴 수 없다.**
 
 **실측:** 단위 전부(`--rerun-tasks`) · e2e `49/49`.
+
+---
+
+## ①-3 이름을 나르는 길 — **`actionLabels`는 제안 밖에 있다** (2026-08-24)
+
+①-2가 *"society는 이름을 싣지 않는다"*로 닫았다. **그러면 화면에 `Recruiting`이라는
+영어 상태명이 그대로 뜬다** — 버튼 이름이 행동 ID이기 때문이다.
+
+`VariantPlanner`(`:372-380`)는 `actions`마다 버튼 조각을 만들면서
+`ProposalComponent.actionLabels[action]`을 그 버튼의 이름으로 쓴다. **그 표가 비면 ID가 보인다.**
+
+### 어디로 나르나
+
+**제안 안이 아니라 `PlanRequest`의 형제 자리다.**
+
+```json
+{ "proposal": { "specVersion": "slime.ui-intent/1.0", ... },
+  "actionLabels": { "party.transition": { "Recruiting": "모집 시작" } } }
+```
+
+| | |
+|---|---|
+| 계약 안에 못 넣는다 | `semanticComponents[]`가 `additionalProperties: false`다 |
+| 그래서 **밖**이다 | `parseProposal(obj.obj("proposal"), obj.objOrNull("actionLabels"))` — `role`로 짝짓는다 |
+| 없으면 빈 표 | 던지지 않는다. **이름이 없는 것은 계약 위반이 아니다** |
+
+**`AgentFusion`이 `sourceAgent`를 채우는 것과 같은 자리다.** 제출된 것과 Hub가 붙인 것을
+섞지 않으므로, **감사에서 «에이전트가 한 말»과 «Hub가 붙인 이름»을 여전히 가를 수 있다.**
+
+### 부르는 쪽이 `semanticRole`로 묶는 이유
+
+society는 전이 하나에 조각 하나를 두지 않고 **`semanticRole` 단위로 묶어 `actions`에 담는다.**
+**위험도가 그 단위로 갈리기 때문이다** — 전이마다 조각을 따로 두면 저위험 전이도
+고위험 조각처럼 그려지고, 전부를 한 조각에 담으면 반대로 고위험이 낮게 그려진다.
+
+**실측:** `:core:jvmTest` · `:core:jsNodeTest` · `:renderer-web:jsNodeTest` · `:hub-dev:test`
+(`--rerun-tasks`) · e2e `49/49` · society에서 **한글 버튼 이름이 나왔다.**
+
+```
+ - party.transition.Recruiting | SemanticAction | 이름: 모집 시작 | risk: low
+ - party.transition.Cancelled  | SemanticAction | 이름: 파티 철회 | risk: low
+```

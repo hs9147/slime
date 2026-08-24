@@ -48,7 +48,14 @@ object PlanRequestJson {
         stateVersion = obj.long("stateVersion"),
         taskRisk = obj.strOr("taskRisk", "low"),
         activeNode = obj.strOrNull("activeNode"),
-        proposal = parseProposal(obj.obj("proposal")),
+        // **`actionLabels`는 제안 밖에 있다.** 계약(`ui-intent-proposal`)의
+        // `semanticComponents[]`는 `additionalProperties: false`라 **사람이 읽을 이름 칸이
+        // 없고**, 그것은 **Hub가 붙이는 값**이다 — `AgentFusion`이 `sourceAgent`를 채우는
+        // 것과 같은 자리다. **제출된 것과 Hub가 붙인 것을 섞지 않는다.**
+        //
+        // 모양은 `{ role: { actionId: 이름 } }`이다. 플래너가 행동마다 버튼 조각을
+        // 만들면서 `actionLabels[action]`을 그 이름으로 쓴다
+        proposal = parseProposal(obj.obj("proposal"), obj.objOrNull("actionLabels")),
         target = parseDevice(obj.obj("target")),
         facts = obj.arrayOrEmpty("facts").map { parseFact(it.asObject("facts[]")) },
         attribution = obj.objOrNull("attribution")?.mapValues { (key, value) ->
@@ -72,7 +79,7 @@ object PlanRequestJson {
      * Kotlin 타입에 있지만 계약(`additionalProperties: false`)에는 없다 —
      * **Hub가 채우는 자리**이지 제출자가 보내는 값이 아니다.
      */
-    private fun parseProposal(obj: JsonObject): IntentProposal {
+    private fun parseProposal(obj: JsonObject, labels: JsonObject?): IntentProposal {
         // **`specVersion`을 본다.** 계약의 필수 필드이고, 형식이 바뀌면 여기서 걸려야
         // 한다 — 안 보면 다음 판이 조용히 섞인다
         val version = obj.str("specVersion")
@@ -90,7 +97,7 @@ object PlanRequestJson {
             agentId = agent.str("id"),
             trustTier = agent.str("trustTier"),
             components = obj.arrayOrEmpty("semanticComponents")
-                .map { parseComponent(it.asObject("semanticComponents[]")) },
+                .map { parseComponent(it.asObject("semanticComponents[]"), labels) },
             preferredDensity = presentation?.strOrNull("density")?.let { density(it) }
                 ?: Density.STANDARD,
             // **비어 있으면 시각으로 떨어뜨리지 않는다.** 키가 없는 것(기본값)과 빈 배열을
@@ -112,13 +119,21 @@ object PlanRequestJson {
      * **`risk`·`privacy`가 필수다** — 계약이 그렇게 적고 있고, 기본값으로 메우면
      * **위험도를 말하지 않은 조각이 "낮음"으로 들어간다.**
      */
-    private fun parseComponent(obj: JsonObject): ProposalComponent = ProposalComponent(
-        role = obj.str("role"),
-        contentRef = obj.str("contentRef"),
-        actions = obj.stringsOrEmpty("actions"),
-        risk = obj.str("risk"),
-        privacy = obj.str("privacy"),
-    )
+    private fun parseComponent(obj: JsonObject, labels: JsonObject?): ProposalComponent {
+        val role = obj.str("role")
+        return ProposalComponent(
+            role = role,
+            contentRef = obj.str("contentRef"),
+            actions = obj.stringsOrEmpty("actions"),
+            risk = obj.str("risk"),
+            privacy = obj.str("privacy"),
+            // **`role`로 찾는다.** 제안 안에 이름을 넣을 자리가 없으므로 바깥에서 짝짓는다.
+            // 없으면 빈 표이고, 그때 화면은 **행동 ID를 그대로 보인다**
+            actionLabels = (labels?.get(role) as? JsonObject)
+                ?.mapValues { (key, value) -> value.string("actionLabels.$role.$key") }
+                ?: emptyMap(),
+        )
+    }
 
     private fun parseDevice(obj: JsonObject): DeviceView =
         DeviceView(deviceRef = obj.str("deviceRef"), surface = obj.str("surface"))
