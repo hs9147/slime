@@ -57,6 +57,9 @@ private object ClientState {
     /** 마지막으로 낭독한 계획. 재렌더마다 다시 읽으면 소음이다. */
     var spokenPlanId: String? = null
 
+    /** 마지막으로 진동한 계획. 낭독과 같은 이유로 한 번만 울린다. */
+    var vibratedPlanId: String? = null
+
     /** 연결된 채널 목록 = 메뉴. 계획이 아니므로 계획 상태와 따로 둔다. */
     var channels: JsonObject? = null
 
@@ -351,6 +354,7 @@ private fun onEnvelope(envelope: Envelope) {
                     renderCurrent()
                     // 수단이 음성이면 실제로 읽는다 — 표시만 하고 말하지 않으면 거짓말이다
                     speakIfPlanned(data)
+                    vibrateIfPlanned(data)
                 }
             }
         }
@@ -390,6 +394,54 @@ private fun onEnvelope(envelope: Envelope) {
  *
  * 같은 계획을 두 번 읽지 않는다 — 재렌더마다 반복하면 소음이다.
  */
+/**
+ * 계획의 수단이 진동이면 **실제로 울린다** (`ACC-1` 확정 — *"음성과 진동"*).
+ *
+ * 종전에는 `HtmlRenderer`가 `"haptic" -> "진동으로"`라고 **낱말만 그렸다.**
+ * 화면을 볼 수 없어 수단이 진동으로 바뀐 사용자에게 *"진동으로"*라는 글자는
+ * **아무것도 전하지 못한다** — 그 글자를 읽으려면 화면을 봐야 하기 때문이다.
+ *
+ * **패턴을 지어내지 않는다.** 계약에 진동 패턴이 없으므로 한 번 짧게만 울린다.
+ * *"길게 = 위험"* 같은 뜻을 여기서 만들면 **화면이 계약에 없는 말을 하게 된다.**
+ *
+ * ## ⚠️ 지금 이 함수는 **불리지 않는다**
+ *
+ * 플래너가 `HAPTIC`을 후보로 올리는 자리는 `handAvailability: none` 하나인데,
+ * 그 규칙에 `modalityShift`가 **비어 있다**(`ContextModel.kt`) —
+ * *"필요한 것은 비터치 입력이고 **그것이 아직 없다. 크게 만들어 보살핀 척하지 않는다**"*.
+ *
+ * **그 규칙을 여는 조건이 «인식 위치 확정»이다**(`nontouch-input.md` §5 ①,
+ * `ADR-1` 축 나 — 주관자 미결). **여기를 먼저 세워 두는 이유는 하나다:**
+ * 규칙이 열렸을 때 출력 경로가 없으면 **화면이 다시 «진동으로»라는 낱말만 그린다.**
+ * 그것이 지금 고치는 결함이고, 순서를 반대로 두면 같은 결함이 한 번 더 난다.
+ *
+ * **「불리지 않는다」를 적어 두는 것이 이 주석의 몫이다** — 적지 않으면 다음에 읽는
+ * 사람이 *"진동은 되는구나"*로 읽고, 그것은 되지 않는다.
+ *
+ * `nontouch-input.md` §2.4의 고위험 **확인**은 여기 없다. 그것은 STT가 선 뒤의 일이다.
+ * 이 함수는 **출력**만 한다 — 출력은 인식 위치 축과 무관하다.
+ *
+ * 같은 계획을 두 번 울리지 않는다 — 낭독과 같은 이유다.
+ */
+private fun vibrateIfPlanned(plan: JsonObject) {
+    val modality = plan.str("modality") ?: "visual"
+    val planId = plan.str("planId")
+    if (modality != "haptic" || planId == ClientState.vibratedPlanId) return
+    ClientState.vibratedPlanId = planId
+
+    val navigator = window.navigator.asDynamic()
+    if (navigator.vibrate == null || navigator.vibrate == undefined) {
+        // **화면 표시로 남는 것이 폴백이다.** 못 울린다고 조용히 넘어가면
+        // 사용자는 알림이 온 적 없다고 여긴다
+        log("이 기기는 진동을 지원하지 않는다 — 화면 표시로 남는다")
+        return
+    }
+    navigator.vibrate(VIBRATE_MS)
+}
+
+/** 한 번 짧게. 계약에 패턴이 없으므로 **뜻을 담지 않는다** */
+private const val VIBRATE_MS = 200
+
 private fun speakIfPlanned(plan: JsonObject) {
     val modality = plan.str("modality") ?: "visual"
     val planId = plan.str("planId")

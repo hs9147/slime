@@ -2,6 +2,8 @@ package slime.hub.dev
 
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
+import io.ktor.client.request.header
+import io.ktor.http.HttpHeaders
 import io.ktor.server.testing.testApplication
 import io.ktor.websocket.Frame
 import io.ktor.websocket.WebSocketSession
@@ -75,7 +77,12 @@ class ChannelProtocolTest {
     private fun hubTest(block: suspend WebSocketSession.() -> Unit) = testApplication {
         application { slimeHub(webDist = null) }
         val client = createClient { install(WebSockets) }
-        client.webSocket("/channel") { block() }
+        // **렌더러가 보내는 것과 같게 붙는다.** `/channel`이 `protocol = "bearer"`로
+        // 열려 있어 서브프로토콜을 보내지 않으면 라우트가 잡히지 않는다 —
+        // 이 대역은 값을 검사하지 않지만 **협상은 실제와 같아야 한다**
+        client.webSocket("/channel", request = {
+            header(HttpHeaders.SecWebSocketProtocol, "bearer, test.dev.token")
+        }) { block() }
     }
 
     @Test
