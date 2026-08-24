@@ -63,3 +63,25 @@ kotlin {
 tasks.named<Test>("jvmTest") {
     useJUnitPlatform()
 }
+
+/**
+ * 정책 표를 컴파일해 **산출물로 낸다** — society가 Node에서 읽는다(`ADR-1` 안 A).
+ *
+ * `core`의 JS 라이브러리(`binaries.library()`)와 같은 계열이다: **정본은 slime에 남고
+ * 소비자는 산출물을 읽는다.** society가 YAML 사본을 지니면 정책이 두 곳에서 갈린다.
+ */
+val policySource = layout.projectDirectory.file("../hub-dev/src/main/resources/policy.yaml")
+val policyOutput = layout.buildDirectory.file("policy/policy.compiled.json")
+
+tasks.register<JavaExec>("compilePolicy") {
+    group = "build"
+    description = "policy.yaml을 규칙 표 JSON으로 컴파일한다 (society가 읽는다)"
+    val main = kotlin.jvm().compilations.getByName("main")
+    classpath = files(main.output.allOutputs, main.runtimeDependencyFiles)
+    mainClass.set("slime.core.policy.PolicyCompilerCli")
+    argumentProviders.add {
+        listOf(policySource.asFile.path, policyOutput.get().asFile.path)
+    }
+    inputs.file(policySource)
+    outputs.file(policyOutput)
+}
