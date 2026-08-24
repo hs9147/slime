@@ -944,7 +944,7 @@ Kotlin `ProposalComponent`에는 `label`·`summary`·`details`·`sourceAgent`가
 
 ---
 
-## ①-3 이름을 나르는 길 — **`actionLabels`는 제안 밖에 있다** (2026-08-24)
+## ①-3 이름을 나르는 길 — **`labels`는 제안 밖에 있다** (2026-08-24)
 
 ①-2가 *"society는 이름을 싣지 않는다"*로 닫았다. **그러면 화면에 `Recruiting`이라는
 영어 상태명이 그대로 뜬다** — 버튼 이름이 행동 ID이기 때문이다.
@@ -958,13 +958,15 @@ Kotlin `ProposalComponent`에는 `label`·`summary`·`details`·`sourceAgent`가
 
 ```json
 { "proposal": { "specVersion": "slime.ui-intent/1.0", ... },
-  "actionLabels": { "party.transition": { "Recruiting": "모집 시작" } } }
+  "labels": { "party.transition": {
+      "name": "다음 단계", "summary": "역할 2자리 중 2자리 비어 있음",
+      "actions": { "Recruiting": "모집 시작" } } } }
 ```
 
 | | |
 |---|---|
 | 계약 안에 못 넣는다 | `semanticComponents[]`가 `additionalProperties: false`다 |
-| 그래서 **밖**이다 | `parseProposal(obj.obj("proposal"), obj.objOrNull("actionLabels"))` — `role`로 짝짓는다 |
+| 그래서 **밖**이다 | `parseProposal(obj.obj("proposal"), obj.objOrNull("labels"))` — `role`로 짝짓는다 |
 | 없으면 빈 표 | 던지지 않는다. **이름이 없는 것은 계약 위반이 아니다** |
 
 **`AgentFusion`이 `sourceAgent`를 채우는 것과 같은 자리다.** 제출된 것과 Hub가 붙인 것을
@@ -983,3 +985,45 @@ society는 전이 하나에 조각 하나를 두지 않고 **`semanticRole` 단�
  - party.transition.Recruiting | SemanticAction | 이름: 모집 시작 | risk: low
  - party.transition.Cancelled  | SemanticAction | 이름: 파티 철회 | risk: low
 ```
+
+---
+
+## ①-4 곁길을 하나로 — **이름만으로는 빈 상자가 남는다** (2026-08-24)
+
+①-3이 `actionLabels`로 **버튼 이름**을 날랐다. 그런데 society의 화면을 실측해 보니
+버튼 위에 이런 것이 떠 있었다.
+
+```
+channel           | Detail | 제목: channel          | 내용: []
+party.transition  | Detail | 제목: party.transition | 내용: []
+```
+
+**이름 문제가 아니라 내용 문제였다.** `VariantPlanner:335`가
+`text = listOfNotNull(c.summary) + c.details`로 조각의 내용을 만드는데,
+`summary`도 **Hub가 채우는 자리**이고 society가 안 채우고 있었다.
+
+### `actionLabels` → `labels`
+
+곁길을 **하나 더 만들지 않고 있는 것을 넓혔다.**
+
+```json
+"labels": { "party.transition": {
+    "name": "다음 단계",
+    "summary": "역할 2자리 중 2자리 비어 있음",
+    "actions": { "Recruiting": "모집 시작" } } }
+```
+
+| | |
+|---|---|
+| `name` → `ProposalComponent.label` | `VariantPlanner:340` — `name = c.label ?: c.role` |
+| `summary` → `.summary` | **어느 밀도에서든 보인다** — 워치에서도 남는다 |
+| `actions` → `.actionLabels` | ①-3에서 하던 그것 |
+
+**이름과 요약과 버튼 이름이 각각 다른 길로 오면** *"사람이 읽을 말이 세 군데서 온다"*가
+된다. `actionLabels`는 하루 전에 총괄이 만든 것이고 society 말고 쓰는 데가 없어
+**지금 넓히는 것이 가장 쌌다.**
+
+**없는 것은 던지지 않는다.** 이름을 안 붙일 수도 있고(붙이는 쪽이 Hub다), 그때 화면은
+`role`과 행동 ID를 그대로 보인다 — 시험이 그 두 방향을 다 고정한다.
+
+**실측:** 단위 전부(`--rerun-tasks`) · e2e `49/49` · society `175`.

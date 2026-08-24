@@ -129,4 +129,31 @@ class PlanRequestJsonTest {
         )
         assertFailsWith<PlanRequestJson.ParseException> { PlanRequestJson.parseRequest(flat) }
     }
+
+    @Test
+    fun labelsAreFilledOutsideTheProposal() {
+        // **계약에는 사람이 읽을 말이 들어갈 칸이 없다**(`additionalProperties: false`).
+        // 그래서 이름·요약·행동 이름이 제안 **밖**에서 온다 — 한 곁길로.
+        val withLabels = minimal.replace(
+            """"target": { "deviceRef": "device:web", "surface": "web" }""",
+            """"labels": { "summary": {
+                 "name": "파티 진행", "summary": "모집 중",
+                 "actions": { "Recruiting": "모집 시작" } } },
+               "target": { "deviceRef": "device:web", "surface": "web" }""",
+        )
+        val component = PlanRequestJson.parseRequest(withLabels).proposal.components.single()
+        assertEquals("파티 진행", component.label)
+        assertEquals("모집 중", component.summary)
+        assertEquals(mapOf("Recruiting" to "모집 시작"), component.actionLabels)
+    }
+
+    @Test
+    fun missingLabelsAreNotAnError() {
+        // **이름이 없는 것은 계약 위반이 아니다.** 붙이는 쪽이 Hub이므로 안 붙일 수도
+        // 있고, 그때 화면은 `role`과 행동 ID를 그대로 보인다 — 던지면 안 된다
+        val component = PlanRequestJson.parseRequest(minimal).proposal.components.single()
+        assertNull(component.label)
+        assertNull(component.summary)
+        assertTrue(component.actionLabels.isEmpty())
+    }
 }

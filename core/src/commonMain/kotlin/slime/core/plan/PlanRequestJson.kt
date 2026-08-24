@@ -48,14 +48,21 @@ object PlanRequestJson {
         stateVersion = obj.long("stateVersion"),
         taskRisk = obj.strOr("taskRisk", "low"),
         activeNode = obj.strOrNull("activeNode"),
-        // **`actionLabels`는 제안 밖에 있다.** 계약(`ui-intent-proposal`)의
-        // `semanticComponents[]`는 `additionalProperties: false`라 **사람이 읽을 이름 칸이
-        // 없고**, 그것은 **Hub가 붙이는 값**이다 — `AgentFusion`이 `sourceAgent`를 채우는
-        // 것과 같은 자리다. **제출된 것과 Hub가 붙인 것을 섞지 않는다.**
+        // **`labels`는 제안 밖에 있다.** 계약(`ui-intent-proposal`)의
+        // `semanticComponents[]`는 `additionalProperties: false`라 **사람이 읽을 말이
+        // 들어갈 칸이 없고**, 그것은 **Hub가 붙이는 값**이다 — `AgentFusion`이
+        // `sourceAgent`를 채우는 것과 같은 자리다.
+        // **제출된 것과 Hub가 붙인 것을 섞지 않는다.**
         //
-        // 모양은 `{ role: { actionId: 이름 } }`이다. 플래너가 행동마다 버튼 조각을
-        // 만들면서 `actionLabels[action]`을 그 이름으로 쓴다
-        proposal = parseProposal(obj.obj("proposal"), obj.objOrNull("actionLabels")),
+        // ```json
+        // "labels": { "party.transition": {
+        //     "name": "파티 진행", "summary": "모집 중 · 역할 1자리 비어 있음",
+        //     "actions": { "Recruiting": "모집 시작" } } }
+        // ```
+        //
+        // **곁길을 하나로 둔다.** 이름과 요약과 행동 이름이 각각 다른 길로 오면
+        // *"사람이 읽을 말이 세 군데서 온다"*가 된다
+        proposal = parseProposal(obj.obj("proposal"), obj.objOrNull("labels")),
         target = parseDevice(obj.obj("target")),
         facts = obj.arrayOrEmpty("facts").map { parseFact(it.asObject("facts[]")) },
         attribution = obj.objOrNull("attribution")?.mapValues { (key, value) ->
@@ -121,16 +128,22 @@ object PlanRequestJson {
      */
     private fun parseComponent(obj: JsonObject, labels: JsonObject?): ProposalComponent {
         val role = obj.str("role")
+        // **`role`로 찾는다.** 제안 안에 사람이 읽을 말을 넣을 자리가 없으므로
+        // 바깥에서 짝짓는다. 없으면 아무것도 안 붙고, 그때 화면은 **`role`을 제목으로,
+        // 행동 ID를 버튼 이름으로 그대로 보인다**
+        val mine = labels?.get(role) as? JsonObject
         return ProposalComponent(
             role = role,
             contentRef = obj.str("contentRef"),
             actions = obj.stringsOrEmpty("actions"),
             risk = obj.str("risk"),
             privacy = obj.str("privacy"),
-            // **`role`로 찾는다.** 제안 안에 이름을 넣을 자리가 없으므로 바깥에서 짝짓는다.
-            // 없으면 빈 표이고, 그때 화면은 **행동 ID를 그대로 보인다**
-            actionLabels = (labels?.get(role) as? JsonObject)
-                ?.mapValues { (key, value) -> value.string("actionLabels.$role.$key") }
+            label = mine?.strOrNull("name"),
+            // **한 줄 요약은 어느 밀도에서든 보인다**(`ProposalComponent.summary`) —
+            // 그래서 조각이 **무엇을 말하는지**가 워치에서도 남는다
+            summary = mine?.strOrNull("summary"),
+            actionLabels = (mine?.get("actions") as? JsonObject)
+                ?.mapValues { (key, value) -> value.string("labels.$role.actions.$key") }
                 ?: emptyMap(),
         )
     }
