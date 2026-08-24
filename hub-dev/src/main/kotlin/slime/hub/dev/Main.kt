@@ -482,7 +482,11 @@ fun Application.slimeHub(webDist: String?) {
     val appLog = log // routing 블록 안에서는 Application 수신자가 가려진다
     install(WebSockets)
     routing {
-        webSocket("/channel") {
+        // **서브프로토콜을 골라 돌려준다.** 렌더러가 `["bearer", <token>]`을 보내는데
+        // 서버가 하나도 고르지 않으면 **브라우저가 연결을 실패시킨다**(RFC 6455).
+        // 이 대역은 토큰을 **검사하지 않는다** — 검사는 society Hub의 일이고,
+        // 여기서 흉내 내면 대역이 진짜인 척하게 된다.
+        webSocket("/channel", protocol = "bearer") {
             val session = Session()
             suspend fun push(envelope: Envelope) = send(Frame.Text(EnvelopeCodec.encode(envelope)))
 

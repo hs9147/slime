@@ -472,12 +472,31 @@ private fun bindToggle(id: String, type: String, key: String) {
     })
 }
 
+/**
+ * 이 화면의 세션 토큰.
+ *
+ * **발급자가 아직 없다**(`INFRA-5` — `B5`=Identity Platform 확정, 배선 대기).
+ * 그래서 **여기서 로그인을 흉내 내지 않는다** — 가짜 토큰을 만들어 두면 Hub가 거절하고,
+ * 거절을 화면이 *"연결 실패"*로 그려 **없는 결함을 찾게 된다.**
+ *
+ * 지금은 **바깥이 넣어 준 값만 읽는다.** 로그인이 서면 그 흐름이 같은 자리에 값을 놓고,
+ * **이 함수도 호출부도 바뀌지 않는다.**
+ */
+private fun sessionToken(): String? =
+    (window.asDynamic().__slimeToken as? String)?.takeIf { it.isNotBlank() }
+
 fun main() {
     if (js("typeof document === 'undefined'") as Boolean) return
 
     val scheme = if (window.location.protocol == "https:") "wss" else "ws"
-    val ws = WebSocketChannel("$scheme://${window.location.host}/channel")
+    val ws = WebSocketChannel("$scheme://${window.location.host}/channel", ::sessionToken)
     channel = ws
+    ws.onAuthRejected {
+        // **다시 붙지 않는다.** 토큰이 없거나 거절됐다는 것은 로그인이 필요하다는 뜻이고,
+        // 그것은 채널이 풀 수 있는 문제가 아니다
+        log("인증이 필요하다 — 로그인 뒤에 다시 연다")
+        setConnectionState(ChannelState.CLOSED)
+    }
     ws.onState { state ->
         setConnectionState(state)
         log("채널 상태: ${state.name}")
