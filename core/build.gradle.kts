@@ -16,6 +16,9 @@ kotlin {
     // 웹 로컬 정책 게이트의 이식성 실증 타깃 (플랫폼 검토 §5-4).
     js(IR) {
         nodejs()
+        // **society가 Node에서 `import`한다** (`ADR-1` 안 A). 종전에는 타깃만 있고
+        // 라이브러리 산출물이 없어 **Gradle 안에서 Kotlin/JS끼리만** 쓸 수 있었다
+        binaries.library()
     }
 
     // Kotlin/Native 이식성 게이트.

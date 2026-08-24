@@ -829,3 +829,71 @@ Ktor의 `webSocket(path, protocol)`은 **라우트 매칭 조건**이라, 서브
 
 **정해지면 셋이 함께 열린다** — `handAvailability: none` 규칙 · STT · 고위험 확인.
 **정해지기 전에는 마이크를 열지 않는다**([`adr-1-materials.md`](adr-1-materials.md) §축 나).
+
+---
+
+## ① 완료 — `core`가 Node에서 계획을 낸다 (2026-08-24)
+
+**실측:** 단위 전부(`--rerun-tasks`) · e2e `49/49` · **Node에서 `SlimeCore.plan()`이 계획을 냈다.**
+
+```
+결과 키: specVersion, planId, taskId, basedOn, target, modality, components, adaptation, policyDecision
+planId: up-p-1-web | blocked: false
+```
+
+### 1.1 총괄 §58.3의 범위가 얕았다 — **본체는 «입력 경로»였다**
+
+§58.3이 *"`@JsExport` + `binaries.library()`"*로 적었다. **그 둘만으로는 아무것도 부를 수 없다.**
+
+| 필요한 것 | 있었나 |
+|---|---|
+| `binaries.library()` | ❌ → 넣었다 |
+| `@JsExport` 표면 | ❌ → `SlimeCore` |
+| **`RuleTable` ← JSON** | ✅ **있었다** — `PolicyJson.parseTable` |
+| **`PlanRequest` ← JSON** | ❌ **없었다.** `PlanJson`은 **나가는 쪽만** 있다 |
+
+**넷째가 이 작업의 본체다.** Hub가 Kotlin이던 동안에는 요청을 코드로 조립했으므로
+들어오는 쪽이 필요 없었고, **society가 Hub가 되면서 그 자리가 처음 생긴다.**
+
+### 1.2 경계를 **문자열 하나**로 좁혔다
+
+`PlanRequest`는 `Map<String, Any?>`를 품고 있어 **`@JsExport`로 내보낼 수 없다.**
+내보낼 수 있게 모양을 바꾸면 **Kotlin 타입이 JS의 사정으로 휜다.**
+
+```kotlin
+@JsExport object SlimeCore { fun plan(policyJson: String, requestJson: String): String }
+```
+
+**계획은 여기서 만들지 않는다** — 파싱과 전달뿐이고 계산은 `VariantPlanner`가 한다.
+그래야 **계획을 내는 곳이 하나로 남는다.**
+
+### 1.3 파서가 지키는 것 넷 — 시험이 고정한다
+
+| | 왜 |
+|---|---|
+| **필수 필드가 없으면 던진다** | 기본값으로 메우면 **계획이 조용히 달라진다** — 화면은 그려지므로 아무도 모른다 |
+| **모르는 낱말은 던진다** | 기본값으로 떨어뜨리면 **보내는 쪽의 오타가 «기본 밀도로 잘 돌았다»가 된다** |
+| **빈 `allowedModalities` ≠ 시각** | 키가 없는 것(기본값)과 빈 배열은 **다른 뜻**이다 — 후자는 *"어떤 수단도 허용하지 않는다"* |
+| **모르는 키는 무시** | 보내는 쪽이 필드를 더해도 이쪽이 멈추지 않아야 한다 |
+
+**`PolicyJson`과 같은 수동 파서다.** `@Serializable`은 컴파일러 플러그인이 필요한데,
+`core`는 *"JsonElement 트리 파싱만 사용 — 플러그인 불필요"*로 서 있고 그 판단이 JS·Native를 떠받친다.
+
+### 1.4 막힌 것을 계획처럼 돌려주지 않는다
+
+`PlanOutcome.Blocked`는 `{"blocked": true, gateVersion, explanations}`로 나간다.
+**`explanations`를 버리지 않는다** — 그것이 *"왜 화면이 안 바뀌었는가"*의 유일한 답이고,
+삼키면 사용자에게 **아무 일도 일어나지 않은 것**으로 보인다.
+
+### 1.5 society가 다음에 할 일 — **재료의 절반이 아직 없다**
+
+`core`는 이제 부를 수 있다. 다만 **부를 재료**를 보면 이렇다.
+
+| `PlanRequest`의 재료 | society에 있나 |
+|---|---|
+| `proposal`(`IntentProposal`) | ◐ `ui-intent.ts`가 전이 명령을 낸다 — **형식을 맞추는 일이 남았다** |
+| `target`(`DeviceView`) | ❌ **렌더러가 보내야 한다** |
+| `facts` | ❌ 센서. **없어도 계획은 난다**(빈 목록) |
+| 정책 테이블 | ❌ **컴파일된 JSON을 society가 지녀야 한다** — YAML 파서는 `jvmMain`에만 있다 |
+
+**그래서 ①이 섰다고 계획이 바로 도는 것은 아니다.** 다음 자리는 `DeviceView`와 정책 테이블 배포다.
