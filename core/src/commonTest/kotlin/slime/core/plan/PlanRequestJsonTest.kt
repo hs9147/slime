@@ -156,4 +156,12 @@ class PlanRequestJsonTest {
         assertNull(component.summary)
         assertTrue(component.actionLabels.isEmpty())
     }
+
+    @Test
+    fun unknownSurfaceThrows() {
+        // **플래너가 이 값으로 행동 개수를 자른다**(워치 1·글래스 0). 모르는 낱말이
+        // 기본값으로 떨어지면 **워치에 버튼이 셋 뜨고 화면은 멀쩡해 보인다**
+        val typo = minimal.replace("\"surface\": \"web\"", "\"surface\": \"Web\"")
+        assertFailsWith<PlanRequestJson.ParseException> { PlanRequestJson.parseRequest(typo) }
+    }
 }

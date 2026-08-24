@@ -148,8 +148,24 @@ object PlanRequestJson {
         )
     }
 
-    private fun parseDevice(obj: JsonObject): DeviceView =
-        DeviceView(deviceRef = obj.str("deviceRef"), surface = obj.str("surface"))
+    /**
+     * `contracts/common.schema.json#/$defs/surface`의 낱말.
+     *
+     * **[DeviceView.surface]가 `String`이라 여기가 유일한 방어선이다.** 플래너는
+     * 이 값으로 **행동 개수를 자른다**(워치 1·글래스 0) — 모르는 낱말이 오면
+     * `else` 가지로 떨어져 **«3개까지»가 되고, 화면은 멀쩡해 보인다.**
+     */
+    private val SURFACES = setOf(
+        "watch", "foldable", "glasses", "phone", "web", "publicDisplay", "drivingHUD",
+    )
+
+    private fun parseDevice(obj: JsonObject): DeviceView {
+        val surface = obj.str("surface")
+        // `density`·`modality`와 같은 규칙이다 — **계약에 없는 낱말을 기본값으로
+        // 떨어뜨리지 않는다.** 종전에는 `surface`만 이 검사를 안 받고 있었다
+        if (surface !in SURFACES) throw ParseException("모르는 surface: $surface")
+        return DeviceView(deviceRef = obj.str("deviceRef"), surface = surface)
+    }
 
     private fun parseFact(obj: JsonObject): ContextFactView = ContextFactView(
         factId = obj.str("factId"),

@@ -211,7 +211,19 @@ private fun renderMenu() {
         val button = node as? HTMLElement ?: return@forEach
         val id = button.getAttribute("data-channel-id") ?: return@forEach
         button.addEventListener("click", {
-            send("slime.channel.select", buildJsonObject { put("channelId", JsonPrimitive(id)) })
+            // **자기 기기를 함께 말한다.** Hub는 이 값으로 밀도·목표 크기·수단을
+            // 고르고 **행동 개수를 자른다**(워치 1·글래스 0). 안 보내면 Hub가
+            // 기본값을 쓰고, 그러면 **워치에도 데스크톱 화면이 온다.**
+            send(
+                "slime.channel.select",
+                buildJsonObject {
+                    put("channelId", JsonPrimitive(id))
+                    put("deviceRef", JsonPrimitive(DEVICE))
+                    // `contracts/common.schema.json#/$defs/surface`의 낱말이다.
+                    // **이 렌더러는 웹이다** — 기기를 짐작하지 않는다
+                    put("surface", JsonPrimitive("web"))
+                },
+            )
         })
     }
 }

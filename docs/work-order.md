@@ -1027,3 +1027,38 @@ party.transition  | Detail | 제목: party.transition | 내용: []
 `role`과 행동 ID를 그대로 보인다 — 시험이 그 두 방향을 다 고정한다.
 
 **실측:** 단위 전부(`--rerun-tasks`) · e2e `49/49` · society `175`.
+
+---
+
+## ①-5 `surface`만 어휘 검사를 안 받고 있었다 (2026-08-24)
+
+society가 기기를 말하기 시작하면서 `parseDevice`를 열었다.
+
+```kotlin
+// 종전
+DeviceView(deviceRef = obj.str("deviceRef"), surface = obj.str("surface"))
+```
+
+**`density`·`modality`는 모르는 낱말에 던지는데 `surface`만 그냥 통과했다.**
+계약(`common.schema.json#/$defs/surface`)이 일곱을 정해 두었는데도 그렇다.
+
+**그 값으로 플래너가 행동 개수를 자른다** — 워치 1·글래스 0·그 외 3.
+모르는 낱말은 `else` 가지로 떨어져 **«3개까지»가 되고, 화면은 멀쩡해 보인다.**
+`"Web"` 하나가 **워치에 버튼 셋을 띄운다.**
+
+이제 던진다. `DeviceView.surface`가 `String`이라 **여기가 유일한 방어선이다.**
+
+### 렌더러가 자기 기기를 말한다
+
+```kotlin
+send("slime.channel.select", buildJsonObject {
+    put("channelId", JsonPrimitive(id))
+    put("deviceRef", JsonPrimitive(DEVICE))
+    put("surface", JsonPrimitive("web"))
+})
+```
+
+**새 봉투를 만들지 않았다** — 채널을 고르는 그 자리에 함께 싣는다.
+첫 봉투를 따로 두면 **그것을 안 보내는 클라이언트가 조용히 웹이 된다.**
+
+**실측:** 단위 전부(`--rerun-tasks`) · e2e `49/49` · society에서 워치 `1`개 · 글래스 `0`개.
