@@ -643,3 +643,92 @@ slime이 적었다 — *"Hub가 society와 같은 프로세스이므로 «Hub까
 **정확도 수치가 판정이 아니다.** *"손을 쓸 수 없는 사용자가 이것으로 쓸 수 있는가"*가 판정이다.
 
 > **되면 기기 안. 안 되면 클라우드를 쓰되 ②의 «깨우는 말»이 경계를 세운다.** 어느 쪽이든 **못 쓰는 것으로 끝나지 않는다** — 그것이 `ACC-1`을 연 이유다.
+
+---
+
+# 작업 지시 — society Hub가 섰다 (총괄 §58, 2026-08-24)
+
+> **경위:** 주관자 *"society hub 구현 진행"*. society가 `ADR-1` 안 A의 Hub를 세웠다 —
+> 전송·인증·영속화·격리 완료, 실측 **155 / 155**([`society/docs/hub.md`](https://github.com/hs9147/society/blob/main/docs/hub.md)).
+> **`hub-dev`의 대역 역할이 여기서 끝난다.**
+
+## ① `core`를 **JS 라이브러리로 낸다** — 안 A의 전제인데 아직 없다
+
+**안 A의 문장은 *"society가 `core`를 Kotlin/JS 라이브러리로 안는다"*이고, 그 라이브러리가 나오지 않는다.**
+
+| | 지금 |
+|---|---|
+| `@JsExport` | **0건** — 이름이 맹글링돼 JS에서 부를 수 없다 |
+| `core/build.gradle.kts` | `js(IR) { nodejs() }` 뿐. **`binaries.library()`가 없다** |
+| 그 줄의 주석 | *"웹 로컬 정책 게이트의 **이식성 실증** 타깃"* — **그 말대로다** |
+
+**`renderer-web`이 `core`를 쓰는 것은 Gradle 안에서 Kotlin/JS끼리다.**
+Node·TypeScript에서 `import`하는 것과 다른 일이고, **그쪽은 열려 있던 적이 없다.**
+
+> **총괄의 잘못이다.** §56 작업 지시를 쓰면서 `js(IR) { nodejs() }` 한 줄을 보고
+> *"재료가 이미 다 있다"*고 적었다. **타깃이 있는 것과 라이브러리가 나오는 것은 다른 사실이다.**
+
+### 범위 — 계획에 필요한 것만
+
+`VariantPlanner` · `PolicyEngine` · `PlanJson` · `ContextModel`이 Node에서 닿으면 된다.
+
+**`jvmMain`의 snakeyaml 정책 소스 파서는 JS에 필요 없다** — 디바이스가 컴파일된 테이블만
+받는 것과 같은 이유로, **Hub도 컴파일 결과를 받으면 된다.**
+
+### 왜 society가 대신 구현하지 않았나
+
+**계획을 society에서 다시 짜면 계획을 내는 곳이 둘이 된다.**
+`agentRef`가 society와 ethos 사이에서 갈렸던 자리(총괄 §52)와 같은 모양이고,
+**그때는 이어지자마자 드러났지만 계획은 갈려도 화면이 그려지므로 조용하다.**
+
+## ② 렌더러가 **토큰을 실어 붙는다** — 작지만 지금 막힌다
+
+`renderer-web/src/jsMain/kotlin/slime/renderer/web/Main.kt:479`가 지금 이렇다.
+
+```kotlin
+val ws = WebSocketChannel("$scheme://${window.location.host}/channel")
+```
+
+**Hub가 토큰을 요구하게 됐으므로 그대로면 렌더러가 붙지 못한다.**
+`WebSocketChannel`이 서브프로토콜을 받도록 열고, `WebSocket(url, arrayOf("bearer", token))`으로 부른다.
+
+> ⚠️ **서브프로토콜 값은 HTTP 토큰 문자만 담는다.** society 시험이 실측으로 확인했다 —
+> 아무 문자열이나 넣으면 **`WebSocket` 생성자가 서버에 닿기도 전에 던진다.**
+> **JWT는 base64url과 점뿐이라 이 조건을 만족한다.**
+>
+> **헤더가 아니라 서브프로토콜인 이유가 이것이다** — 브라우저는 WebSocket에 헤더를 붙일 수 없다.
+> 질의 문자열은 Hub가 받지 않는다(토큰이 접근 로그와 리퍼러에 남는다).
+
+### 오가는 봉투
+
+| 방향 | `type` | `data` |
+|---|---|---|
+| → 기기 | `slime.channel.list` | `{ channels: [{ channelId, kind, label? }] }` |
+| 기기 → | `slime.channel.select` | `{ channelId, after? }` |
+| → 기기 | `slime.channel.messages` | `{ channelId, after, messages: [...] }` |
+| 양방향 | `slime.channel.message` | `{ channelId, message \| body }` |
+| → 기기 | `slime.channel.error` | `{ about, message }` |
+
+**봉투 자체는 `EnvelopeCodec` 그대로다** — society가 같은 바이트를 낸다.
+확장 속성이 소문자(`slimetaskid`·`slimestateversion`)인 것까지 society 시험이 고정했다.
+
+### `label`이 없을 수 있다
+
+**`C1`·`C4`에는 이름이 오지 않는다.** society 스키마에 채널 이름 컬럼이 없어서이고,
+**society가 지어내지 않기로 했다**(`V-4` — 화면이 society가 모르는 것을 말하면 안 된다).
+
+**당분간 `kind`로 그린다.** 이름을 두는 것은 스키마 결정이라 총괄이 주관자께 올렸다(§58.4).
+
+## ③ `ACC-1` — 확정된 셋 중 **둘이 없다**
+
+| | 지금 |
+|---|---|
+| 말하기 | ✅ `Main.kt:411` `speechSynthesis` |
+| **STT** | ❌ `SpeechRecognition`·`recognition` **0건** |
+| **진동** | ❌ `HtmlRenderer.kt:357`이 `"haptic" -> "진동으로"`로 **낱말만 그린다.** `navigator.vibrate` 0건 |
+
+**`ACC-1` 확정은 *"깨우는 말 → STT → 고위험만 진동 확인"*이었다.**
+지금 있는 축은 말하기 하나뿐이고, **답을 들려줄 수는 있어도 부를 수가 없다** —
+*"손을 쓸 수 없을 때"*가 그대로 남아 있다.
+
+**막는 것은 셋 다 없다.**
