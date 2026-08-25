@@ -78,6 +78,17 @@ tasks.register<JavaExec>("compilePolicy") {
     description = "policy.yaml을 규칙 표 JSON으로 컴파일한다 (society가 읽는다)"
     val main = kotlin.jvm().compilations.getByName("main")
     classpath = files(main.output.allOutputs, main.runtimeDependencyFiles)
+
+    // **실행 JVM을 여기서 못 박는다.** 없으면 이 태스크는 Gradle 자신의 JVM으로
+    // 돌고, 클래스는 위의 `jvmToolchain(21)`로 컴파일된다 — 둘이 갈리는 순간
+    // `UnsupportedClassVersionError`(class file 65.0 vs 61.0)로 죽는다.
+    //
+    // 툴체인은 **컴파일에만** 걸리므로 `-Porg.gradle.java.installations.paths`로도
+    // 안 풀린다. 되고 안 되고가 "Gradle을 어느 JVM으로 띄웠는가"에 달려 있었다 —
+    // JDK 17 호스트에서 실측으로 확인했다.
+    javaLauncher.set(
+        javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) },
+    )
     mainClass.set("slime.core.policy.PolicyCompilerCli")
     argumentProviders.add {
         listOf(policySource.asFile.path, policyOutput.get().asFile.path)
