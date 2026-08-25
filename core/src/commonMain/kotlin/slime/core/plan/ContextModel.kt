@@ -32,6 +32,18 @@ data class ContextRule(
      */
     val precisionCost: Double = 0.0,
     /**
+     * 손으로 조작할 수 없는 상황인가. **정도가 아니라 종류가 다르다.**
+     *
+     * 앞의 세 축은 전부 «얼마나»를 재고 누적된다 — 조금 흔들리면 목표를 조금 키우고
+     * 많이 흔들리면 많이 키운다. 그런데 **손을 아예 못 쓰는 것은 그 눈금의 끝이 아니라
+     * 눈금 밖이다.** 목표를 아무리 키워도 누를 손이 없으므로, 답은 큰 버튼이 아니라
+     * **다른 입력 수단**이다(`nontouch-input.md`).
+     *
+     * 그래서 `precisionCost`로 표현하지 않는다. 그렇게 하면 «아주 큰 버튼»이 나오고,
+     * 그것이 질의서 `Q5`가 *"보살핀 척"*이라 부른 바로 그 답이다.
+     */
+    val handsFree: Boolean = false,
+    /**
      * 설명 문구에 쓰이는 상황 표현. 조사는 문장을 만들 때 붙인다.
      * 예: "걷는 중" → "걷는 중으로 보여 요약으로 표시합니다"
      */
@@ -46,6 +58,8 @@ data class ContextEffect(
     val modalityFitness: Map<Modality, Double>,
     /** 입력 정밀도 부담. 높을수록 조작 목표를 크게 잡아야 한다. */
     val precisionLoad: Double,
+    /** 손으로 조작할 수 없다. 하나라도 그런 맥락이 있으면 참이다 — 누적되지 않는다. */
+    val handsFree: Boolean,
     val contributions: List<Contribution>,
 ) {
     /** 밀도 변경의 설명은 주의 예산에 가장 크게 기여한 맥락으로 한다 — 나열하면 읽히지 않는다. */
@@ -80,7 +94,8 @@ class ContextModel(private val rules: List<ContextRule>) {
             (1.0 + shift).coerceIn(0.0, 1.0)
         }
         val precision = contributions.sumOf { it.rule.precisionCost }.coerceAtMost(1.0)
-        return ContextEffect(load, fitness, precision, contributions)
+        val handsFree = contributions.any { it.rule.handsFree }
+        return ContextEffect(load, fitness, precision, handsFree, contributions)
     }
 
     /** 주의 예산이 줄어든 만큼 정보 밀도의 상한을 낮춘다. */
@@ -140,10 +155,15 @@ class ContextModel(private val rules: List<ContextRule>) {
                     modalityShift = mapOf(Modality.VISUAL to -0.2),
                     situation = "걷는 중",
                 ),
-                // 손을 아예 못 쓰면 목표를 키워도 소용없다 — 필요한 것은 비터치 입력이고
-                // 그것이 아직 없다. 크게 만들어 보살핀 척하지 않는다 (질의서 Q5).
+                // 손을 아예 못 쓰면 목표를 키워도 소용없다 — 필요한 것은 비터치 입력이다.
+                // 크게 만들어 보살핀 척하지 않는다 (질의서 Q5).
+                //
+                // **`ACC-1`·`ADR-1` 축 나-1이 닫히면서 그 «비터치 입력»이 생겼다**(2026-08-25).
+                // 아홉 날 비워 둔 자리를 이제 채운다 — `handsFree`가 플래너에게
+                // «버튼이 아니라 음성 명령을 내라»고 말한다. `precisionCost`는 여전히 0이다.
                 ContextRule(
                     "handAvailability", "none", minConfidence = 0.7, attentionCost = 0.7,
+                    handsFree = true,
                     situation = "손을 쓸 수 없는 상태",
                 ),
                 ContextRule(

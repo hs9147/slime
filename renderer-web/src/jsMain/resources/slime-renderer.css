@@ -209,6 +209,11 @@
   background: var(--slime-notice-bg); border: 1px solid var(--slime-border);
   color: var(--slime-fg-muted);
 }
+/* 무엇이라 말하면 되는지. 버튼 바로 아래 붙어야 어느 행동의 낱말인지 보인다. */
+.voice-hint {
+  margin: 2px 0 10px; font-size: var(--slime-text-small);
+  color: var(--slime-fg-muted);
+}
 .handoff-notice, .blocked-notice, .observe-notice {
   margin: 0 0 10px; padding: 8px 12px; font-size: var(--slime-text-small);
   color: var(--slime-fg-muted); background: var(--slime-notice-bg);

@@ -482,13 +482,51 @@ class VariantPlannerTest {
     @Test
     fun handsUnavailableDoesNotPretendBiggerButtonsHelp() {
         // 손을 아예 못 쓰는 상황에 목표를 키우면 보살핀 척만 하게 된다.
-        // 필요한 것은 비터치 입력이고, 그것이 없다는 사실이 가려지면 안 된다.
+        // 필요한 것은 비터치 입력이고, **이제 그것이 있다**(아래 시험).
         val noHands = ContextFactView("cf-hand", "handAvailability", "none", 0.9)
         val plan = assertIs<PlanOutcome.Planned>(
             planner.plan(defaultTable(), request("foldable", facts = listOf(noHands)))
         ).plan
         val actions = plan.components.filter { it.pattern == "SemanticAction" }
         assertTrue(actions.all { it.targetSize == TargetSize.STANDARD }, "$actions")
+    }
+
+    @Test
+    fun handsUnavailableTurnsActionsIntoVoiceCommands() {
+        // 위 시험이 «큰 버튼이 답이 아니다»를 고정한다. 이것은 **무엇이 답인가**를 고정한다.
+        val noHands = ContextFactView("cf-hand", "handAvailability", "none", 0.9)
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable", facts = listOf(noHands)))
+        ).plan
+        val actions = plan.components.filter { it.pattern == "SemanticAction" }
+        assertTrue(actions.isNotEmpty(), "행동이 하나도 없으면 이 시험은 아무것도 지키지 않는다")
+        assertTrue(actions.all { it.implementation == "voiceCommand" }, "$actions")
+        // 부를 이름이 없으면 부를 수 없다 — 음성 명령에서는 이 값이 곧 낱말이다
+        assertTrue(actions.all { !it.accessibility?.name.isNullOrEmpty() }, "$actions")
+    }
+
+    @Test
+    fun handsAvailableKeepsButtons() {
+        // 맥락이 없으면 바뀌지 않는다. 새 축이 조용히 기본값을 바꾸지 않게 고정한다.
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable"))
+        ).plan
+        val actions = plan.components.filter { it.pattern == "SemanticAction" }
+        assertTrue(actions.isNotEmpty())
+        assertTrue(actions.all { it.implementation == "button" }, "$actions")
+    }
+
+    @Test
+    fun oneHandKeepsButtonsAndGrowsThem() {
+        // 한 손은 정도의 문제다 — 큰 버튼이 답이고 마이크를 열 이유가 아니다.
+        val oneHand = ContextFactView("cf-hand", "handAvailability", "oneHand", 0.9)
+        val plan = assertIs<PlanOutcome.Planned>(
+            planner.plan(defaultTable(), request("foldable", facts = listOf(oneHand)))
+        ).plan
+        val actions = plan.components.filter { it.pattern == "SemanticAction" }
+        assertTrue(actions.isNotEmpty())
+        assertTrue(actions.all { it.implementation == "button" }, "$actions")
+        assertTrue(actions.all { it.targetSize == TargetSize.LARGE }, "$actions")
     }
 
     @Test
