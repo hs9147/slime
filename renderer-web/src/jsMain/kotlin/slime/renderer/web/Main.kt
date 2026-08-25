@@ -60,6 +60,17 @@ private object ClientState {
     /** 마지막으로 진동한 계획. 낭독과 같은 이유로 한 번만 울린다. */
     var vibratedPlanId: String? = null
 
+    /**
+     * 듣고 있는 `SpeechRecognition` 인스턴스. null이면 **마이크가 닫혀 있다** —
+     * 이 필드가 곧 `nontouch-input.md` §1이 말한 경계다.
+     *
+     * `dynamic`이 아니라 `Any?`로 둔다 — `dynamic` 필드는 `!= null` 비교마저
+     * dynamic 연산이 되어 타입 추론이 깨진다. 쓸 때만 `asDynamic()`한다.
+     */
+    var recognition: Any? = null
+    /** 이 기기에서 음성 입력을 쓸 수 없다고 판정했다. 한 번 정해지면 다시 묻지 않는다. */
+    var voiceUnavailable: Boolean = false
+
     /** 연결된 채널 목록 = 메뉴. 계획이 아니므로 계획 상태와 따로 둔다. */
     var channels: JsonObject? = null
 
@@ -379,6 +390,8 @@ private fun onEnvelope(envelope: Envelope) {
                     // 수단이 음성이면 실제로 읽는다 — 표시만 하고 말하지 않으면 거짓말이다
                     speakIfPlanned(data)
                     vibrateIfPlanned(data)
+                    // 손을 쓸 수 없는 계획이면 듣기 시작하고, 아니면 마이크를 닫는다
+                    listenIfPlanned(data)
                 }
             }
         }
@@ -491,6 +504,175 @@ private fun vibrateIfPlanned(plan: JsonObject) {
 /** 한 번 짧게. 계약에 패턴이 없으므로 **뜻을 담지 않는다** */
 private const val VIBRATE_MS = 200
 
+/**
+ * 음성 입력 (`nontouch-input.md` §1 ②·§2).
+ *
+ * 계획에 `implementation: voiceCommand`가 있으면 듣기 시작하고, 없으면 **닫는다.**
+ * 손을 쓸 수 있게 된 사용자에게 마이크를 열어 둔 채로 두지 않는다 — 계획이 그
+ * 사실을 이미 말하고 있으므로 여기서 따로 물을 것이 없다.
+ *
+ * ### 웹에는 «깨우는 말»이 없다 — 실측으로 확인했다 (2026-08-25)
+ *
+ * 설계 §1은 *"① 깨우는 말 → 그 전에는 마이크가 닫혀 있다"*를 첫 칸에 두었다.
+ * **그것은 웹 표면에서 성립하지 않는다.** Chromium 141에 `HotwordDetector`도
+ * `navigator.wakeWord`도 없고, 깨우는 말을 들으려면 `SpeechRecognition`을 켜야 하는데
+ * **그것이 곧 마이크를 여는 것**이다. 깨우는 말로 경계를 만들려면 그 전에 이미
+ * 경계가 열려 있어야 한다 — 순환이다.
+ *
+ * **그래서 웹에서는 계획이 경계다.** 마이크는 «손을 쓸 수 없다»는 맥락이 서서
+ * 계획이 `voiceCommand`를 실어 올 때만 열리고, 그 맥락이 사라지면 닫힌다.
+ *
+ * | | 깨우는 말 (설계 §1) | **계획이 여는 것 (웹)** |
+ * |---|---|---|
+ * | 프라이버시 | 깨우는 말을 들으려면 **늘 열려 있어야 한다** | **필요할 때만 열린다 — 이쪽이 좁다** |
+ * | 접근성 | 손 없이 스스로 시작할 수 있다 | **맥락이 서야 열린다 — 이쪽이 약하다** |
+ *
+ * **약한 쪽을 숨기지 않는다.** 웹에서 손을 전혀 못 쓰는 사용자가 **아무것도 없는
+ * 상태에서 스스로** 음성 입력을 시작할 방법은 없다. 그 자리는 네이티브 표면의
+ * 백그라운드 깨우는 말이 메워야 하고, 이 함수가 그것을 대신하지 않는다.
+ *
+ * ### 듣는 것은 낱말이지 문장이 아니다
+ *
+ * 화면에 있는 행동 이름만 듣는다(`data-voice-phrase`). 자유 발화를 명령으로 바꾸지
+ * 않는 이유는 §2.3이다 — **STT는 조용히 실패하지 않고 그럴듯하게 실패한다.**
+ * 후보를 화면에 있는 것으로 묶으면 잘못 들은 말이 갈 곳이 없다.
+ */
+private fun listenIfPlanned(plan: JsonObject) {
+    val phrases = voicePhrases(plan)
+    if (phrases.isEmpty()) {
+        stopListening("음성 명령이 없는 계획")
+        return
+    }
+    if (ClientState.voiceUnavailable || ClientState.recognition != null) return
+
+    // 패턴은 `speakIfPlanned`와 같다 — 없으면 «화면 표시로 남는다».
+    val ctor = window.asDynamic().SpeechRecognition ?: window.asDynamic().webkitSpeechRecognition
+    if (ctor == null || ctor == undefined) {
+        // 주관자 확정(2026-08-25): "불가시 기능 비활성". 버튼은 화면에 그대로 있다.
+        ClientState.voiceUnavailable = true
+        log("이 브라우저는 음성 인식을 지원하지 않는다 — 화면의 버튼으로 남는다")
+        return
+    }
+
+    val recognition = js("new (window.SpeechRecognition || window.webkitSpeechRecognition)()")
+    recognition.lang = "ko-KR"
+    // **원문 오디오를 기기 밖으로 내보내지 않는다** (`ADR-1` 축 나-1 확정).
+    // 기본값이 false이므로 명시하지 않으면 서버 경유가 된다.
+    recognition.processLocally = true
+    // 한 번 열면 계속 듣는다 — 매번 다시 열게 하면 그 «다시»를 손으로 해야 한다.
+    recognition.continuous = true
+    recognition.interimResults = false
+
+    recognition.onresult = { event: dynamic ->
+        val results = event.results
+        val index = event.resultIndex as Int
+        val best = results[index][0]
+        val transcript = (best.transcript as? String).orEmpty().trim()
+        val confidence = (best.confidence as? Double) ?: 0.0
+        onHeard(transcript, confidence, phrases)
+    }
+    recognition.onerror = { event: dynamic ->
+        val kind = (event.error as? String).orEmpty()
+        // `no-speech`는 실패가 아니라 조용함이다. 나머지는 사용자가 알아야 한다.
+        if (kind != "no-speech" && kind != "aborted") {
+            log("음성 인식 오류: $kind — 화면의 버튼으로 남는다")
+        }
+        if (kind == "not-allowed" || kind == "service-not-allowed") {
+            // 권한이 없으면 다시 시도해도 같은 답이 온다
+            ClientState.voiceUnavailable = true
+            stopListening("마이크 권한 없음")
+        }
+    }
+    recognition.onend = {
+        // continuous라도 브라우저가 끊는다. 맥락이 그대로면 다시 연다 —
+        // 조용히 멈추면 사용자는 여전히 듣고 있다고 믿는다.
+        val live = ClientState.recognition
+        if (live != null) {
+            try {
+                live.asDynamic().start()
+            } catch (_: Throwable) {
+                stopListening("다시 열지 못했다")
+            }
+        }
+    }
+
+    ClientState.recognition = recognition
+    try {
+        recognition.start()
+        log("음성 명령 대기 (${phrases.size}개: ${phrases.joinToString("·")})")
+    } catch (_: Throwable) {
+        ClientState.recognition = null
+        ClientState.voiceUnavailable = true
+        log("마이크를 열지 못했다 — 화면의 버튼으로 남는다")
+    }
+}
+
+/** 마이크를 닫는다. **경계가 닫히는 유일한 자리다.** */
+private fun stopListening(why: String) {
+    val recognition = ClientState.recognition ?: return
+    ClientState.recognition = null // onend가 다시 열지 않도록 먼저 지운다
+    try {
+        recognition.asDynamic().stop()
+    } catch (_: Throwable) {
+        // 이미 멈춘 인스턴스다. 닫으려던 목적은 이루어졌다.
+    }
+    log("음성 명령 종료 ($why)")
+}
+
+/**
+ * 들은 말을 행동으로 바꾼다.
+ *
+ * **§2.2 — 못 알아들었을 때 실행되는 쪽으로 실패하지 않는다.** 맞는 낱말이 정확히
+ * 하나일 때만 보낸다. 둘이 걸리면 어느 쪽인지 모르는 것이므로 아무것도 하지 않는다.
+ *
+ * **§2.3 — 문장이 나왔다는 것은 알아들었다는 뜻이 아니다.** 확신도가 문턱 아래면
+ * «못 알아들었다»로 취급한다. STT는 잡음에도 무언가를 내놓으므로 이 문턱을
+ * 만들어 주지 않으면 §2.2의 «못 알아들었을 때»가 자동으로 오지 않는다.
+ */
+private fun onHeard(transcript: String, confidence: Double, phrases: List<String>) {
+    if (transcript.isEmpty()) return
+    if (confidence > 0.0 && confidence < VOICE_CONFIDENCE_FLOOR) {
+        log("잘 못 알아들었습니다 ($transcript, 확신도 ${(confidence * 100).toInt()}%)")
+        return
+    }
+    val normalized = transcript.replace(" ", "")
+    val matched = phrases.filter { normalized.contains(it.replace(" ", "")) }
+    if (matched.size != 1) {
+        val why = if (matched.isEmpty()) "화면에 없는 말" else "여러 행동에 걸림"
+        log("실행하지 않았습니다 — $why ($transcript)")
+        return
+    }
+    val phrase = matched.single()
+    val button = document.querySelector("""[data-voice-phrase="$phrase"]""") as? HTMLElement
+    if (button == null) {
+        log("실행하지 않았습니다 — 그 행동이 화면에서 사라졌습니다 ($phrase)")
+        return
+    }
+    // **버튼을 누른다.** 별도 경로를 만들면 권한·확인·비활성 판정이 두 벌이 되고,
+    // 그러면 한쪽이 낡는 날 음성만 막히지 않는 행동이 생긴다.
+    log("음성 명령: $phrase")
+    button.click()
+}
+
+/**
+ * 이 확신도 아래는 «못 알아들었다»로 본다.
+ *
+ * **값의 근거를 지어내지 않는다** — 실제 발화로 분포를 재기 전까지 이것은 임의의
+ * 수치이고, 그 사실을 여기 적어 둔다(`HandoffBudget`과 같은 처리). 다만 문턱이
+ * 아예 없는 것과는 다르다: 없으면 잡음이 그대로 명령이 되고, 있으면 적어도
+ * **틀릴 때 조용히 틀리지 않는다.** 브라우저가 확신도를 주지 않으면(0.0) 통과시킨다 —
+ * 값이 없는 것과 낮은 것은 다르다.
+ */
+private const val VOICE_CONFIDENCE_FLOOR = 0.6
+
+/** 화면에 실제로 있는 음성 명령 낱말. 계획이 낸 것만 듣는다. */
+private fun voicePhrases(plan: JsonObject): List<String> =
+    (plan["components"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+        .mapNotNull { it as? JsonObject }
+        .filter { it.str("implementation") == "voiceCommand" }
+        .mapNotNull { (it["accessibility"] as? JsonObject)?.str("name") }
+        .filter { it.isNotEmpty() }
+
 private fun speakIfPlanned(plan: JsonObject) {
     val modality = plan.str("modality") ?: "visual"
     val planId = plan.str("planId")
@@ -554,6 +736,7 @@ private fun syncToggles(demoContext: JsonObject) {
     val map = mapOf(
         "toggle-walking" to "walking", "toggle-uncertain" to "uncertain",
         "toggle-bystander" to "bystander", "toggle-onehand" to "oneHand",
+        "toggle-nohands" to "noHands",
         "toggle-eyesbusy" to "eyesBusy", "toggle-loud" to "loud",
         "toggle-weatherstep" to "checkingWeather", "toggle-risk" to "highRisk",
         "toggle-lock" to "layoutLock", "toggle-evalform" to "evaluationForm",
@@ -630,6 +813,7 @@ fun main() {
     bindToggle("toggle-uncertain", "slime.context.fact", "uncertain")
     bindToggle("toggle-bystander", "slime.context.fact", "bystander")
     bindToggle("toggle-onehand", "slime.context.fact", "oneHand")
+    bindToggle("toggle-nohands", "slime.context.fact", "noHands")
     bindToggle("toggle-eyesbusy", "slime.context.fact", "eyesBusy")
     bindToggle("toggle-loud", "slime.context.fact", "loud")
     bindToggle("toggle-weatherstep", "slime.context.fact", "checkingWeather")

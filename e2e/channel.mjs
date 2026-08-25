@@ -95,6 +95,26 @@ async function run(page) {
     if (svt) {
       document.startViewTransition = (cb) => { window.__morphs += 1; return svt(cb); };
     }
+
+    // 헤드리스에는 인식 엔진도 없다. 발화 기록과 같은 방식으로 **마이크가 열린 사실**과
+    // 설정을 기록하고, 들려준 말을 밀어 넣을 손잡이(`window.__speak`)를 남긴다.
+    window.__recognition = { started: 0, stopped: 0, lang: null, processLocally: null };
+    class FakeRecognition {
+      constructor() {
+        this.lang = ''; this.continuous = false;
+        this.interimResults = false; this.processLocally = false;
+      }
+      start() {
+        window.__recognition.started += 1;
+        window.__recognition.lang = this.lang;
+        window.__recognition.processLocally = this.processLocally;
+        window.__speak = (transcript, confidence = 0.9) => {
+          this.onresult?.({ resultIndex: 0, results: [[{ transcript, confidence }]] });
+        };
+      }
+      stop() { window.__recognition.stopped += 1; window.__speak = undefined; }
+    }
+    window.SpeechRecognition = FakeRecognition;
   });
 
   await page.goto(`${BASE}/index.html`);
@@ -239,6 +259,46 @@ async function run(page) {
   check('낭독에 부담 파티가 들어간다', /비용은/.test(utterance), utterance.slice(0, 80));
   await page.locator('#toggle-eyesbusy').uncheck();
   await page.waitForTimeout(600);
+
+  // 5-2b. 손을 쓸 수 없으면 행동은 «불리는 것»이 된다 (nontouch-input.md).
+  //       마이크는 그 맥락이 설 때만 열리고 사라지면 닫힌다 — 웹에는 깨우는 말이
+  //       없으므로 **계획이 곧 경계다**(Main.kt listenIfPlanned).
+  await page.locator('#toggle-nohands').check();
+  await page.waitForSelector('#app [data-voice-phrase]');
+  const mic = await page.evaluate(() => window.__recognition);
+  check('손을 못 쓰면 마이크가 열린다', mic.started > 0, `${mic.started}회`);
+  check('인식 언어가 지정된다', mic.lang === 'ko-KR', mic.lang);
+  // 축 나-1 확정: 원문 오디오는 기기를 떠나지 않는다. 기본값이 false라 명시해야 한다.
+  check('기기 안에서 인식한다', mic.processLocally === true, `${mic.processLocally}`);
+  check('버튼은 그대로 남는다', (await page.locator('#app .semantic-action').count()) > 0);
+  check('말할 낱말이 화면에 보인다', (await page.locator('#app .voice-hint').count()) > 0);
+
+  // 들은 말이 행동이 된다. 여기가 끊겨 있으면 위의 전부가 장식이다.
+  // **송신 프레임으로 센다** — `slime.user.action`은 보내는 것이라 `received`에 없다.
+  const actionsSent = () => sent.filter((f) => f.includes('"slime.user.action"')).length;
+  const phrase = await page.locator('#app [data-voice-phrase]').first()
+    .getAttribute('data-voice-phrase');
+  const beforeSpeak = actionsSent();
+  await page.evaluate((p) => window.__speak(p), phrase);
+  await page.waitForTimeout(400);
+  check('들은 말이 행동으로 간다', actionsSent() > beforeSpeak, phrase);
+
+  // §2.3 — 문장이 나왔다는 것은 알아들었다는 뜻이 아니다. 확신도가 낮으면 실행하지 않는다.
+  const before = actionsSent();
+  await page.evaluate((p) => window.__speak(p, 0.2), phrase);
+  await page.waitForTimeout(400);
+  check('확신 없는 받아쓰기는 실행하지 않는다', actionsSent() === before, `${before}건 유지`);
+
+  // §2.2 — 화면에 없는 말은 갈 곳이 없다. 자유 발화를 명령으로 바꾸지 않는다.
+  await page.evaluate(() => window.__speak('아무 말이나 합니다'));
+  await page.waitForTimeout(400);
+  check('화면에 없는 말은 실행하지 않는다', actionsSent() === before, `${before}건 유지`);
+
+  // 맥락이 사라지면 마이크가 닫힌다 — 열어 둔 채로 두지 않는 것이 유일한 경계다.
+  await page.locator('#toggle-nohands').uncheck();
+  await page.waitForTimeout(600);
+  const micAfter = await page.evaluate(() => window.__recognition);
+  check('맥락이 사라지면 마이크가 닫힌다', micAfter.stopped > 0, `${micAfter.stopped}회`);
 
   // 5-3. 정책이 변경을 막아도 하던 화면은 남는다.
   //      판단이 불확실한 고위험 변경은 보류된다 — 실제로 차단이 나는 조합이다.

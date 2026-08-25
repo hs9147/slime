@@ -88,6 +88,11 @@ private data class DemoContext(
     val bystander: Boolean = false,
     /** 다른 주의 축 — 플래너 코드가 아니라 주의 예산 규칙 표가 처리한다. */
     val oneHand: Boolean = false,
+    /**
+     * 손을 아예 쓸 수 없다. `oneHand`와 **정도가 아니라 종류가 다르다** —
+     * 큰 버튼이 아니라 음성 명령이 답이다(`nontouch-input.md`). 둘 다 켜지면 이쪽이 이긴다.
+     */
+    val noHands: Boolean = false,
     val eyesBusy: Boolean = false,
     val loud: Boolean = false,
     /** 사용자가 지금 있는 작업 단계. 자리가 모자랄 때 무엇을 남길지 정한다. */
@@ -442,7 +447,16 @@ private fun Session.planRequest(): PlanRequest = run {
                     )
                 )
             }
-            if (context.oneHand) {
+            // 둘은 같은 kind라 하나만 실린다. 규칙 표가 먼저 맞는 것을 쓰므로
+            // 여기서 갈라야 «손을 못 쓴다»가 «한 손»에 가려지지 않는다.
+            if (context.noHands) {
+                add(
+                    ContextFactView(
+                        "cf-hand", "handAvailability", "none", 0.9,
+                        sources = listOf("watch.imu"), sensitivity = "behavioral",
+                    )
+                )
+            } else if (context.oneHand) {
                 add(
                     ContextFactView(
                         "cf-hand", "handAvailability", "oneHand", 0.9,
@@ -513,6 +527,7 @@ fun Application.slimeHub(webDist: String?) {
                                 put("uncertain", JsonPrimitive(c.uncertain))
                                 put("bystander", JsonPrimitive(c.bystander))
                                 put("oneHand", JsonPrimitive(c.oneHand))
+                                put("noHands", JsonPrimitive(c.noHands))
                                 put("eyesBusy", JsonPrimitive(c.eyesBusy))
                                 put("loud", JsonPrimitive(c.loud))
                                 put("checkingWeather", JsonPrimitive(c.checkingWeather))
@@ -639,6 +654,7 @@ fun Application.slimeHub(webDist: String?) {
                         data?.bool("uncertain")?.let { c = c.copy(uncertain = it) }
                         data?.bool("bystander")?.let { c = c.copy(bystander = it) }
                         data?.bool("oneHand")?.let { c = c.copy(oneHand = it) }
+                        data?.bool("noHands")?.let { c = c.copy(noHands = it) }
                         data?.bool("eyesBusy")?.let { c = c.copy(eyesBusy = it) }
                         data?.bool("loud")?.let { c = c.copy(loud = it) }
                         data?.bool("checkingWeather")?.let { c = c.copy(checkingWeather = it) }

@@ -154,6 +154,12 @@ object HtmlRenderer {
             when (val pattern = c.str("pattern")) {
                 "SemanticAction" -> {
                     val disabledAttrs = if (actionsDisabled) """ disabled aria-disabled="true"""" else ""
+                    // 손을 쓸 수 없으면 계획이 `voiceCommand`를 낸다. **버튼을 지우지 않는다** —
+                    // 부를 수 있게 하는 것이지 누를 수 없게 하는 것이 아니고, 손을 못 쓴다는
+                    // 추정이 틀렸을 때 사용자에게 빈손을 주지 않기 위해서다. 대신 무엇이라
+                    // 말하면 되는지를 함께 적고, 그 낱말이 곧 STT가 듣는 낱말이다.
+                    val spoken = c.str("implementation") == "voiceCommand"
+                    val phraseAttr = if (spoken) """ data-voice-phrase="${esc(name)}"""" else ""
                     sb.append(
                         """<button class="semantic-action" data-component-id="${esc(id)}" """ +
                             """data-action-id="${esc(c.str("actionId"))}" """ +
@@ -162,8 +168,14 @@ object HtmlRenderer {
                             """data-target="${esc(c.str("targetSize").ifEmpty { "standard" })}" """ +
                             """aria-label="${esc(name)}"""" +
                             (describedBy?.let { """ title="${esc(it)}"""" } ?: "") +
-                            """$disabledAttrs>${esc(name)}</button>"""
+                            """$phraseAttr$disabledAttrs>${esc(name)}</button>"""
                     )
+                    if (spoken) {
+                        sb.append(
+                            """<p class="voice-hint" data-for="${esc(id)}">""" +
+                                """「${esc(name)}」이라고 말하세요</p>"""
+                        )
+                    }
                 }
                 "PrivacyVeil" -> {
                     // 내용은 가리되 무엇이 가려졌는지는 알려준다

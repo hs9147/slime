@@ -501,4 +501,33 @@ class HtmlRendererTest {
         val html = HtmlRenderer.render(nameless, interactive)
         assertTrue("semantic-action" in html, "행동 이름 기본값(행동 ID)은 계획 단계에서 채워진다")
     }
+
+    // ── 음성 명령 (`nontouch-input.md`) ──────────────────────────
+
+    private val noHands = ContextFactView("cf-hand", "handAvailability", "none", 0.9)
+
+    @Test
+    fun handsFreePlansCarryTheSpokenPhraseToTheScreen() {
+        // `Main.kt`의 STT가 이 속성으로 «무엇을 들을지»를 정한다. 여기가 비면 들을 낱말이 없다.
+        val html = HtmlRenderer.render(plan(facts = listOf(noHands)), interactive)
+        assertTrue("""data-voice-phrase="이 일정 선택"""" in html, html)
+        assertTrue("「이 일정 선택」이라고 말하세요" in html, "무엇이라 말할지 안 보이면 부를 수 없다")
+    }
+
+    @Test
+    fun theButtonStaysWhenTheVoiceCommandAppears() {
+        // 부를 수 있게 하는 것이지 누를 수 없게 하는 것이 아니다 —
+        // 손을 못 쓴다는 **추정이 틀렸을 때** 사용자에게 빈손을 주지 않는다.
+        val html = HtmlRenderer.render(plan(facts = listOf(noHands)), interactive)
+        assertTrue("""class="semantic-action"""" in html, html)
+        assertTrue("이 일정 선택</button>" in html, html)
+    }
+
+    @Test
+    fun handsAvailablePlansHaveNoVoiceMarkup() {
+        // 새 표시가 조용히 모든 화면에 끼어들지 않게 고정한다.
+        val html = HtmlRenderer.render(plan(), interactive)
+        assertTrue("data-voice-phrase" !in html, html)
+        assertTrue("voice-hint" !in html, html)
+    }
 }

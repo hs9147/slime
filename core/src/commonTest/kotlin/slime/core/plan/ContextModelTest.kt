@@ -182,6 +182,31 @@ class ContextModelTest {
         assertEquals(null, effect.dominantForInput)
     }
 
+    // ── 비터치 입력 축 ────────────────────────────────────────────
+
+    @Test
+    fun handsUnavailableAsksForANonTouchInput() {
+        // 위 시험이 «이 축은 답할 수 없다»를 고정했다면, 이것은 **무엇이 답인가**를 고정한다.
+        val effect = model.assess(listOf(fact("handAvailability", "none", 0.9)))
+        assertTrue(effect.handsFree)
+    }
+
+    @Test
+    fun oneHandIsNotHandsFree() {
+        // 한 손은 정도의 문제이고 큰 목표가 답이다 — 음성으로 갈아타지 않는다.
+        val effect = model.assess(listOf(fact("handAvailability", "oneHand", 0.9)))
+        assertTrue(!effect.handsFree)
+        assertEquals(TargetSize.LARGE, model.targetFor(effect.precisionLoad))
+    }
+
+    @Test
+    fun anUncertainGuessDoesNotOpenTheMicrophone() {
+        // 임계 아래 추정은 어떤 축도 건드리지 않는다 — 이 축도 예외가 아니다.
+        // 여기가 새는 것은 특히 나쁘다: 잘못 짚으면 마이크가 열린다.
+        val effect = model.assess(listOf(fact("handAvailability", "none", 0.5)))
+        assertTrue(!effect.handsFree)
+    }
+
     @Test
     fun precisionCostsAccumulateAcrossSituations() {
         // 걸으며 한 손으로 쓰는 상황 — 각각으로도 넘지만 함께면 더 확실하다

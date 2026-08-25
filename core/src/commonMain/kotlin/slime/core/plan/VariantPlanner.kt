@@ -265,7 +265,7 @@ class VariantPlanner(
             modality = variant.modality,
             components = renderComponents(
                 request.proposal, request.target.surface, variant.density, variant.veiled,
-                request.activeNode, variant.target, request.attribution,
+                request.activeNode, variant.target, request.attribution, effect.handsFree,
             ) + confidenceBadge(cap.basis),
             trigger = request.trigger,
             explanation = explanation(request, variant, cap, effect),
@@ -290,8 +290,12 @@ class VariantPlanner(
         activeNode: String?,
         targetSize: TargetSize,
         attribution: Map<String, AgentAttribution>,
+        handsFree: Boolean,
     ): List<PlanComponent> {
         val components = mutableListOf<PlanComponent>()
+        // 손을 쓸 수 없으면 행동은 눌리는 것이 아니라 **불리는 것**이다 (`nontouch-input.md`).
+        // 계약이 `implementation`을 자유 문자열로 두었으므로 어휘를 늘리지 않고 값만 바꾼다.
+        val actionImpl = if (handsFree) "voiceCommand" else "button"
         // 에이전트가 늘어도 손목이 넓어지지는 않는다. 표면이 감당할 만큼만 싣되,
         // 무엇을 남길지는 지금 하려는 일이 정한다.
         val ordered = prioritize(proposal.components, activeNode)
@@ -356,7 +360,7 @@ class VariantPlanner(
                 components += PlanComponent(
                     componentId = "${c.role}.reveal",
                     pattern = "SemanticAction",
-                    implementation = "button",
+                    implementation = actionImpl,
                     actionId = "act.reveal",
                     targetSize = targetSize,
                     risk = c.risk,
@@ -373,7 +377,7 @@ class VariantPlanner(
                 components += PlanComponent(
                     componentId = "${c.role}.$action",
                     pattern = "SemanticAction",
-                    implementation = "button",
+                    implementation = actionImpl,
                     actionId = "act.$action",
                     targetSize = targetSize,
                     risk = c.risk,
