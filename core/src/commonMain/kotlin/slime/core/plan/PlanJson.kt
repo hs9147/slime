@@ -108,6 +108,7 @@ object PlanJson {
                 Verdict.REQUIRE_CONFIRMATION -> "requireConfirmation"
                 Verdict.DENY -> error("deny된 Plan은 직렬화 대상이 아니다")
             })
+            plan.confirmVia?.let { put("confirmVia", it.wire) }
             put("auditRef", plan.auditRef)
         })
     }

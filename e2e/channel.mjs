@@ -98,6 +98,15 @@ async function run(page) {
 
     // 헤드리스에는 인식 엔진도 없다. 발화 기록과 같은 방식으로 **마이크가 열린 사실**과
     // 설정을 기록하고, 들려준 말을 밀어 넣을 손잡이(`window.__speak`)를 남긴다.
+    window.__vibrated = [];
+    if (navigator.vibrate) {
+      navigator.vibrate = (ms) => { window.__vibrated.push(ms); return true; };
+    } else {
+      Object.defineProperty(navigator, 'vibrate', {
+        value: (ms) => { window.__vibrated.push(ms); return true; },
+        configurable: true,
+      });
+    }
     window.__recognition = { started: 0, stopped: 0, lang: null, processLocally: null };
     class FakeRecognition {
       constructor() {
@@ -293,6 +302,44 @@ async function run(page) {
   await page.evaluate(() => window.__speak('아무 말이나 합니다'));
   await page.waitForTimeout(400);
   check('화면에 없는 말은 실행하지 않는다', actionsSent() === before, `${before}건 유지`);
+
+  // 5-2c. 고위험 확인은 **실행과 다른 채널로 되읽는다** (§2.1).
+  //       음성으로 부른 것을 음성으로 되읽으면 오인식의 원인이 두 번 작동한다.
+  await page.evaluate(() => { window.__vibrated.length = 0; });
+  await page.locator('#toggle-risk').check();
+  await page.waitForSelector('#app .confirm-banner');
+  const via = await page.locator('#app .confirm-banner').getAttribute('data-confirm-via');
+  check('음성 실행의 확인은 진동으로 되읽는다', via === 'haptic', via);
+  check('되읽기가 실제로 울린다', (await page.evaluate(() => window.__vibrated)).length > 0);
+  // §2.4 — 진동은 절반만 닫는다. 응답할 낱말이 없으면 관문이 벽이 된다.
+  check(
+    '손 없이 답할 낱말이 있다',
+    (await page.locator('#app .confirm-banner .voice-hint').count()) > 0,
+  );
+
+  // §2.2 — 명시적 긍정만 통과한다. 애매한 말은 관문을 열지 않는다.
+  const beforeConfirm = sent.filter((f) => f.includes('"confirm"')).length;
+  await page.evaluate(() => window.__speak('글쎄요'));
+  await page.waitForTimeout(400);
+  check(
+    '애매한 말은 확인이 되지 않는다',
+    sent.filter((f) => f.includes('"confirm"')).length === beforeConfirm,
+    `${beforeConfirm}건 유지`,
+  );
+  // 관문 앞에서는 행동도 받지 않는다 — 받으면 확인을 건너뛰는 길이 생긴다.
+  const beforeGate = actionsSent();
+  await page.evaluate((p) => window.__speak(p), phrase);
+  await page.waitForTimeout(400);
+  check('관문 앞에서는 행동이 실행되지 않는다', actionsSent() === beforeGate, `${beforeGate}건 유지`);
+
+  await page.evaluate(() => window.__speak('확인'));
+  await page.waitForTimeout(400);
+  check(
+    '음성으로 확인하면 관문이 열린다',
+    sent.filter((f) => f.includes('"confirm"')).length > beforeConfirm,
+  );
+  await page.locator('#toggle-risk').uncheck();
+  await page.waitForTimeout(600);
 
   // 맥락이 사라지면 마이크가 닫힌다 — 열어 둔 채로 두지 않는 것이 유일한 경계다.
   await page.locator('#toggle-nohands').uncheck();

@@ -422,4 +422,102 @@ class PlanGuardTest {
         // 기존 소비자의 계획이 새 필드 없이도 그대로 지나야 한다.
         assertIs<PlanGuard.Result.Accepted>(PlanGuard.validate(validPlan()))
     }
+
+    // ── 확인 채널 (`nontouch-input.md` §2.1) ────────────────────
+
+    /**
+     * 확인 관문이 열린 계획. `verdict`와 `confirmVia`, 그리고 실행 수단을 갈아 끼워
+     * 거절을 확인한다 — **관문과 실행 수단이 만나는 자리가 §2.1이다.**
+     */
+    private fun gatedPlan(
+        implementation: String = "voiceCommand",
+        confirmVia: String? = "haptic",
+        verdict: String = "requireConfirmation",
+    ): JsonObject {
+        val base = validPlan()
+        return buildJsonObject {
+            base.forEach { (k, v) ->
+                when (k) {
+                    "components" -> put(k, kotlinx.serialization.json.buildJsonArray {
+                        add(buildJsonObject {
+                            put("componentId", "c.act")
+                            put("pattern", "SemanticAction")
+                            put("implementation", implementation)
+                            put("actionId", "act.pay")
+                            put("risk", "high")
+                            put("accessibility", buildJsonObject { put("name", "결제") })
+                        })
+                    })
+                    "policyDecision" -> put(k, buildJsonObject {
+                        (v as JsonObject).forEach { (dk, dv) -> if (dk != "verdict") put(dk, dv) }
+                        put("verdict", verdict)
+                        confirmVia?.let { put("confirmVia", it) }
+                    })
+                    else -> put(k, v)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aGatedPlanMustSayHowItIsConfirmed() {
+        // 밝히지 않으면 렌더러가 짐작한다. 짐작이 틀려도 화면은 멀쩡해 보이고,
+        // 사용자는 확인을 받았다고 믿는다 — 조용히 실패하는 종류다.
+        val rejected = assertIs<PlanGuard.Result.Rejected>(
+            PlanGuard.validate(gatedPlan(confirmVia = null))
+        )
+        assertTrue(rejected.reasons.any { "확인 채널 없음" in it }, "${rejected.reasons}")
+    }
+
+    @Test
+    fun confirmingSpeechWithSpeechIsRejected() {
+        // 음성으로 오인식된 명령을 음성으로 되읽으면 **같은 원인이 두 번 작동한다.**
+        // 두 번 물어 두 번 잘못 아는 것이 한 번 잘못 아는 것보다 나쁘다 —
+        // 사용자가 확인했다는 기록이 남기 때문이다.
+        val rejected = assertIs<PlanGuard.Result.Rejected>(
+            PlanGuard.validate(gatedPlan(confirmVia = "speech"))
+        )
+        assertTrue(rejected.reasons.any { "확인 수단이 실행 수단과 같음" in it }, "${rejected.reasons}")
+    }
+
+    @Test
+    fun hapticConfirmationOfASpokenActionPasses() {
+        // 진동은 음성 인식을 무너뜨리는 원인을 하나도 공유하지 않는다.
+        assertIs<PlanGuard.Result.Accepted>(PlanGuard.validate(gatedPlan()))
+    }
+
+    @Test
+    fun aTappedPlanMayBeConfirmedOnScreen() {
+        // 눌러서 실행했으면 화면으로 되읽어도 원인을 공유하지 않는다.
+        assertIs<PlanGuard.Result.Accepted>(
+            PlanGuard.validate(gatedPlan(implementation = "button", confirmVia = "visual"))
+        )
+    }
+
+    @Test
+    fun speechConfirmationIsFineWhenNothingIsSpoken() {
+        // 실행이 버튼이면 음성 되읽기가 원인을 공유하지 않는다 — §2.1은
+        // «음성 금지»가 아니라 «같은 수단 금지»다.
+        assertIs<PlanGuard.Result.Accepted>(
+            PlanGuard.validate(gatedPlan(implementation = "button", confirmVia = "speech"))
+        )
+    }
+
+    @Test
+    fun anUnknownConfirmChannelIsRejected() {
+        // 모르는 값이 화면까지 새는 것을 계약의 말로 막는다.
+        val rejected = assertIs<PlanGuard.Result.Rejected>(
+            PlanGuard.validate(gatedPlan(confirmVia = "telepathy"))
+        )
+        assertTrue(rejected.reasons.any { "계약 밖의 확인 채널" in it }, "${rejected.reasons}")
+    }
+
+    @Test
+    fun anAllowedPlanIsNotAskedForAConfirmChannel() {
+        // 관문이 없으면 되읽을 것도 없다. 그런데도 값을 요구하면
+        // 아무것도 뜻하지 않는 값이 모든 계획에 붙는다.
+        assertIs<PlanGuard.Result.Accepted>(
+            PlanGuard.validate(gatedPlan(confirmVia = null, verdict = "allow"))
+        )
+    }
 }

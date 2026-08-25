@@ -48,6 +48,8 @@ object PlanGuard {
             decision.str("gateVersion").isNullOrEmpty() -> reasons += "gateVersion 없음"
         }
 
+        reasons += confirmChannelReasons(plan, verdict)
+
         val adaptation = plan["adaptation"] as? JsonObject
         when {
             adaptation == null -> reasons += "adaptation 없음"
@@ -147,6 +149,50 @@ object PlanGuard {
 
         return if (reasons.isEmpty()) Result.Accepted(verdict!!, plan)
         else Result.Rejected(reasons)
+    }
+
+    /**
+     * 확인 채널 검사 (`nontouch-input.md` §2.1).
+     *
+     * **확인 수단이 실행 수단과 같으면 확인이 아니다.** 음성으로 오인식된 명령을 음성으로
+     * 되읽어 주면 소음·억양·동음이의라는 **원인이 확인 단계에서도 그대로 작동한다** —
+     * 두 번 물어 두 번 잘못 알아듣는 것은 한 번 잘못 아는 것보다 **나쁘다**. 사용자가
+     * 확인했다는 기록이 남기 때문이다.
+     *
+     * **관문과 같은 층에서 본다.** 확인은 계획 하나에 하나 뜨므로 채널도 하나이고,
+     * «실행 수단»은 조각들이 말한다 — 음성으로 부르는 조각이 **하나라도** 있으면
+     * 그 계획의 확인은 음성일 수 없다.
+     *
+     * **여기가 렌더러 쪽 최후 방어선인 이유:** 계획을 내는 쪽이 실수해도 화면은 멀쩡해
+     * 보인다 — 확인 배너가 뜨고 사용자는 확인을 받았다고 믿는다. **조용히 실패하는
+     * 종류이므로 형태로 잡는다.**
+     *
+     * 관문이 없으면(`allow`) 아무것도 요구하지 않는다. 모든 계획에 확인 채널을 요구하면
+     * 되읽을 것이 없는데도 값을 적게 되고, 그 값은 아무것도 뜻하지 않는다.
+     */
+    private fun confirmChannelReasons(plan: JsonObject, verdict: String?): List<String> {
+        if (verdict != "requireConfirmation") return emptyList()
+        val channel = (plan["policyDecision"] as? JsonObject)?.str("confirmVia")
+        if (channel.isNullOrEmpty()) {
+            return listOf(
+                "확인이 필요한 계획에 확인 채널 없음 (policyDecision.confirmVia) — " +
+                    "무엇으로 되읽는지 밝히지 않으면 렌더러가 짐작한다"
+            )
+        }
+        if (channel !in Modality.WIRE_VALUES) {
+            return listOf("계약 밖의 확인 채널 '$channel'")
+        }
+        val spokenAction = runCatching {
+            plan["components"]?.jsonArray?.any { it.jsonObject.str("implementation") == "voiceCommand" }
+        }.getOrNull() ?: false
+        // 실행이 음성이면 되읽기도 음성일 수 없다 — 같은 원인으로 함께 무너진다.
+        if (spokenAction && channel == "speech") {
+            return listOf(
+                "확인 수단이 실행 수단과 같음 (음성으로 부르고 음성으로 되읽음) — " +
+                    "오인식의 원인이 확인 단계에서도 그대로 작동한다"
+            )
+        }
+        return emptyList()
     }
 
     /**
