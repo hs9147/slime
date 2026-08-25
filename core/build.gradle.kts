@@ -16,6 +16,9 @@ kotlin {
     // 웹 로컬 정책 게이트의 이식성 실증 타깃 (플랫폼 검토 §5-4).
     js(IR) {
         nodejs()
+        // **society가 Node에서 `import`한다** (`ADR-1` 안 A). 종전에는 타깃만 있고
+        // 라이브러리 산출물이 없어 **Gradle 안에서 Kotlin/JS끼리만** 쓸 수 있었다
+        binaries.library()
     }
 
     // Kotlin/Native 이식성 게이트.
@@ -59,4 +62,26 @@ kotlin {
 
 tasks.named<Test>("jvmTest") {
     useJUnitPlatform()
+}
+
+/**
+ * 정책 표를 컴파일해 **산출물로 낸다** — society가 Node에서 읽는다(`ADR-1` 안 A).
+ *
+ * `core`의 JS 라이브러리(`binaries.library()`)와 같은 계열이다: **정본은 slime에 남고
+ * 소비자는 산출물을 읽는다.** society가 YAML 사본을 지니면 정책이 두 곳에서 갈린다.
+ */
+val policySource = layout.projectDirectory.file("../hub-dev/src/main/resources/policy.yaml")
+val policyOutput = layout.buildDirectory.file("policy/policy.compiled.json")
+
+tasks.register<JavaExec>("compilePolicy") {
+    group = "build"
+    description = "policy.yaml을 규칙 표 JSON으로 컴파일한다 (society가 읽는다)"
+    val main = kotlin.jvm().compilations.getByName("main")
+    classpath = files(main.output.allOutputs, main.runtimeDependencyFiles)
+    mainClass.set("slime.core.policy.PolicyCompilerCli")
+    argumentProviders.add {
+        listOf(policySource.asFile.path, policyOutput.get().asFile.path)
+    }
+    inputs.file(policySource)
+    outputs.file(policyOutput)
 }

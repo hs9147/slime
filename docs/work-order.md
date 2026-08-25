@@ -643,3 +643,422 @@ slime이 적었다 — *"Hub가 society와 같은 프로세스이므로 «Hub까
 **정확도 수치가 판정이 아니다.** *"손을 쓸 수 없는 사용자가 이것으로 쓸 수 있는가"*가 판정이다.
 
 > **되면 기기 안. 안 되면 클라우드를 쓰되 ②의 «깨우는 말»이 경계를 세운다.** 어느 쪽이든 **못 쓰는 것으로 끝나지 않는다** — 그것이 `ACC-1`을 연 이유다.
+
+---
+
+# 작업 지시 — society Hub가 섰다 (총괄 §58, 2026-08-24)
+
+> **경위:** 주관자 *"society hub 구현 진행"*. society가 `ADR-1` 안 A의 Hub를 세웠다 —
+> 전송·인증·영속화·격리 완료, 실측 **155 / 155**([`society/docs/hub.md`](https://github.com/hs9147/society/blob/main/docs/hub.md)).
+> **`hub-dev`의 대역 역할이 여기서 끝난다.**
+
+## ① `core`를 **JS 라이브러리로 낸다** — 안 A의 전제인데 아직 없다
+
+**안 A의 문장은 *"society가 `core`를 Kotlin/JS 라이브러리로 안는다"*이고, 그 라이브러리가 나오지 않는다.**
+
+| | 지금 |
+|---|---|
+| `@JsExport` | **0건** — 이름이 맹글링돼 JS에서 부를 수 없다 |
+| `core/build.gradle.kts` | `js(IR) { nodejs() }` 뿐. **`binaries.library()`가 없다** |
+| 그 줄의 주석 | *"웹 로컬 정책 게이트의 **이식성 실증** 타깃"* — **그 말대로다** |
+
+**`renderer-web`이 `core`를 쓰는 것은 Gradle 안에서 Kotlin/JS끼리다.**
+Node·TypeScript에서 `import`하는 것과 다른 일이고, **그쪽은 열려 있던 적이 없다.**
+
+> **총괄의 잘못이다.** §56 작업 지시를 쓰면서 `js(IR) { nodejs() }` 한 줄을 보고
+> *"재료가 이미 다 있다"*고 적었다. **타깃이 있는 것과 라이브러리가 나오는 것은 다른 사실이다.**
+
+### 범위 — 계획에 필요한 것만
+
+`VariantPlanner` · `PolicyEngine` · `PlanJson` · `ContextModel`이 Node에서 닿으면 된다.
+
+**`jvmMain`의 snakeyaml 정책 소스 파서는 JS에 필요 없다** — 디바이스가 컴파일된 테이블만
+받는 것과 같은 이유로, **Hub도 컴파일 결과를 받으면 된다.**
+
+### 왜 society가 대신 구현하지 않았나
+
+**계획을 society에서 다시 짜면 계획을 내는 곳이 둘이 된다.**
+`agentRef`가 society와 ethos 사이에서 갈렸던 자리(총괄 §52)와 같은 모양이고,
+**그때는 이어지자마자 드러났지만 계획은 갈려도 화면이 그려지므로 조용하다.**
+
+## ② 렌더러가 **토큰을 실어 붙는다** — 작지만 지금 막힌다
+
+`renderer-web/src/jsMain/kotlin/slime/renderer/web/Main.kt:479`가 지금 이렇다.
+
+```kotlin
+val ws = WebSocketChannel("$scheme://${window.location.host}/channel")
+```
+
+**Hub가 토큰을 요구하게 됐으므로 그대로면 렌더러가 붙지 못한다.**
+`WebSocketChannel`이 서브프로토콜을 받도록 열고, `WebSocket(url, arrayOf("bearer", token))`으로 부른다.
+
+> ⚠️ **서브프로토콜 값은 HTTP 토큰 문자만 담는다.** society 시험이 실측으로 확인했다 —
+> 아무 문자열이나 넣으면 **`WebSocket` 생성자가 서버에 닿기도 전에 던진다.**
+> **JWT는 base64url과 점뿐이라 이 조건을 만족한다.**
+>
+> **헤더가 아니라 서브프로토콜인 이유가 이것이다** — 브라우저는 WebSocket에 헤더를 붙일 수 없다.
+> 질의 문자열은 Hub가 받지 않는다(토큰이 접근 로그와 리퍼러에 남는다).
+
+### 오가는 봉투
+
+| 방향 | `type` | `data` |
+|---|---|---|
+| → 기기 | `slime.channel.list` | `{ channels: [{ channelId, kind, label? }] }` |
+| 기기 → | `slime.channel.select` | `{ channelId, after? }` |
+| → 기기 | `slime.channel.messages` | `{ channelId, after, messages: [...] }` |
+| 양방향 | `slime.channel.message` | `{ channelId, message \| body }` |
+| → 기기 | `slime.channel.error` | `{ about, message }` |
+
+**봉투 자체는 `EnvelopeCodec` 그대로다** — society가 같은 바이트를 낸다.
+확장 속성이 소문자(`slimetaskid`·`slimestateversion`)인 것까지 society 시험이 고정했다.
+
+### `label`이 없을 수 있다
+
+**`C1`·`C4`에는 이름이 오지 않는다.** society 스키마에 채널 이름 컬럼이 없어서이고,
+**society가 지어내지 않기로 했다**(`V-4` — 화면이 society가 모르는 것을 말하면 안 된다).
+
+**당분간 `kind`로 그린다.** 이름을 두는 것은 스키마 결정이라 총괄이 주관자께 올렸다(§58.4).
+
+## ③ `ACC-1` — 확정된 셋 중 **둘이 없다**
+
+| | 지금 |
+|---|---|
+| 말하기 | ✅ `Main.kt:411` `speechSynthesis` |
+| **STT** | ❌ `SpeechRecognition`·`recognition` **0건** |
+| **진동** | ❌ `HtmlRenderer.kt:357`이 `"haptic" -> "진동으로"`로 **낱말만 그린다.** `navigator.vibrate` 0건 |
+
+**`ACC-1` 확정은 *"깨우는 말 → STT → 고위험만 진동 확인"*이었다.**
+지금 있는 축은 말하기 하나뿐이고, **답을 들려줄 수는 있어도 부를 수가 없다** —
+*"손을 쓸 수 없을 때"*가 그대로 남아 있다.
+
+**막는 것은 셋 다 없다.**
+
+---
+
+## ② 완료 — 렌더러가 토큰을 실어 붙는다 (2026-08-24)
+
+**실측:** 단위 전부 통과 · **브라우저 종단 `49/49`**(`node e2e/channel.mjs`).
+
+### 무엇이 바뀌었나
+
+| | |
+|---|---|
+| `WebSocketChannel` | **토큰 제공자를 받는다.** `null`이면 **연결하지 않는다** — 토큰 없이 붙으면 Hub가 거절하고, 그것을 백오프로 되풀이하면 로그인하지 않은 화면이 서버를 계속 두드린다 |
+| 같은 클래스 | **`1008`로 닫히면 재접속하지 않는다.** 인증 거부는 백오프로 풀리지 않는다 |
+| `Main.kt` | `sessionToken()` — **바깥이 넣어 준 값만 읽는다.** 발급자가 없다고 가짜를 만들지 않는다 |
+| **`hub-dev`** | `webSocket("/channel", protocol = "bearer")` — **서버가 서브프로토콜을 골라 주지 않으면 브라우저가 연결을 실패시킨다**(RFC 6455) |
+| `e2e/channel.mjs` | **컨텍스트마다** 토큰을 심는다 |
+
+### 실측이 알려 준 것 — **인증 거부는 핸드셰이크 뒤에 온다**
+
+society Hub에 Chromium으로 직접 붙여 봤다.
+
+| | 결과 |
+|---|---|
+| 토큰 있음 | ✅ 열리고 `slime.channel.list`가 도착. 선택된 서브프로토콜 `bearer` |
+| 토큰 없음 | ✅ **열리지 않는다** — `1006`(브라우저가 `401`을 이렇게 본다) |
+| **틀린 토큰** | ⚠️ **열렸다가 `1008`로 닫힌다** |
+
+**셋째가 클라이언트 설계를 정했다.** *"열렸으니 성공"*으로 읽으면 안 되고 **`onclose` 코드로 판정해야 한다.**
+**Node 클라이언트는 서브프로토콜에 관대하고 브라우저는 아니다** — 그 차이가 `hub-dev` 한 줄을 불렀다.
+
+### `ChannelState`를 늘리지 않았다
+
+인증 실패를 상태로 만들면 `core` 계약이 바뀌고 **다른 어댑터(Android·Watch)까지 그 값을 다뤄야 한다.**
+**웹만의 사정이므로 웹에 뒀다** — `WebSocketChannel.onAuthRejected`.
+
+### `hub-dev`는 토큰을 **검사하지 않는다**
+
+서브프로토콜을 골라 주기만 한다. **검사는 society Hub의 일이고, 여기서 흉내 내면 대역이 진짜인 척하게 된다.**
+
+> **남은 것은 ①(`core`를 JS 라이브러리로)과 ③(`ACC-1` STT·진동)이다.**
+
+---
+
+## ③ 부분 완료 — 진동 **출력**은 섰다. 그러나 **셋 다 «막는 것 없음»이 아니었다** (2026-08-24)
+
+**실측:** 단위 전부 통과(`--rerun-tasks`) · **e2e `49/49`**.
+
+### 3.1 총괄 §54의 진단이 틀렸다 — **STT도 진동도 막혀 있다**
+
+§54가 slime `ACC-1` 둘을 *"막는 것: **없다**"*로 적었다. **코드를 열어 보니 셋 다 걸려 있다.**
+
+| | 총괄 §54 | 실제 |
+|---|---|---|
+| **STT** | 막는 것 없음 | ❌ **총괄 §46이 직접 막았다** — *"구현은 `ADR-1` 뒤다. 인식 위치가 정해지기 전에 만들면 **원문 오디오가 어디로 가는지 모른 채 마이크를 여는 것**"* |
+| **진동** | 막는 것 없음 | ❌ **`HAPTIC`이 후보로 오르는 자리가 하나뿐**이고(`handAvailability: none`) 그 규칙의 `modalityShift`가 **비어 있다** |
+| 그 규칙 | — | ❌ 여는 조건이 **인식 위치 확정**(`nontouch-input.md` §5 ①) |
+
+**셋이 한 결정에 매달려 있다** — `ADR-1` **축 나(인식 위치)**: 기기 안인가 Hub인가.
+
+> **총괄이 §46에서 스스로 막아 놓고 §54에서 «막는 것 없다»고 적었다.**
+> 미구현 목록을 만들 때 **코드는 열었고 자기 지시서는 열지 않았다.**
+
+### 3.2 그래도 출력 경로는 세웠다 — **순서 때문이다**
+
+`vibrateIfPlanned`를 넣었다. **지금은 불리지 않는다** — 플래너가 `HAPTIC`을 내지 않기 때문이다.
+
+**그런데 이것이 없으면 규칙이 열려도 화면은 다시 «진동으로»라는 낱말만 그린다.**
+그것이 §54가 잡은 결함이고, 순서를 반대로 두면 **같은 결함이 한 번 더 난다.**
+
+**「불리지 않는다」를 코드 주석에 명시했다** — 적지 않으면 다음에 읽는 사람이
+*"진동은 되는구나"*로 읽고, **그것은 되지 않는다.**
+
+| | |
+|---|---|
+| 패턴 | **지어내지 않았다.** 계약에 진동 패턴이 없어 한 번 짧게(`200ms`)만 울린다 — *"길게 = 위험"* 같은 뜻을 여기서 만들면 **화면이 계약에 없는 말을 하게 된다** |
+| 미지원 기기 | **로그로 남기고 화면 표시로 폴백.** 조용히 넘어가면 사용자는 알림이 온 적 없다고 여긴다 |
+| 고위험 **확인** | **없다.** §2.4의 확인은 STT가 선 뒤의 일이다 |
+
+### 3.3 ②에서 놓친 것 하나 — **hub-dev 단위 시험을 안 돌리고 커밋했다**
+
+②에서 `hub-dev`에 `protocol = "bearer"`를 넣고 **e2e만 돌렸다.**
+Ktor의 `webSocket(path, protocol)`은 **라우트 매칭 조건**이라, 서브프로토콜을 보내지 않는
+시험 클라이언트는 라우트를 못 잡는다 — **`ChannelProtocolTest` 10건 이상이 깨져 있었다.**
+
+**브라우저는 보내고 시험 클라이언트는 안 보냈다.** e2e가 통과해서 못 봤다.
+시험도 렌더러와 같게 붙도록 고쳤다 — **협상은 실제와 같아야 한다.**
+
+### 3.4 주관자께 — **결정 하나가 셋을 연다**
+
+| | |
+|---|---|
+| **`ADR-1` 축 나 — 인식 위치** | **기기 안** / **Hub** |
+| 기기 안 | 권한만. **원문 오디오가 기기를 떠나지 않는다** |
+| Hub·클라우드 | **오디오 전체가 나간다** — mentor 무프로파일링·terra `I-6`에 닿는다 |
+
+**정해지면 셋이 함께 열린다** — `handAvailability: none` 규칙 · STT · 고위험 확인.
+**정해지기 전에는 마이크를 열지 않는다**([`adr-1-materials.md`](adr-1-materials.md) §축 나).
+
+---
+
+## ① 완료 — `core`가 Node에서 계획을 낸다 (2026-08-24)
+
+**실측:** 단위 전부(`--rerun-tasks`) · e2e `49/49` · **Node에서 `SlimeCore.plan()`이 계획을 냈다.**
+
+```
+결과 키: specVersion, planId, taskId, basedOn, target, modality, components, adaptation, policyDecision
+planId: up-p-1-web | blocked: false
+```
+
+### 1.1 총괄 §58.3의 범위가 얕았다 — **본체는 «입력 경로»였다**
+
+§58.3이 *"`@JsExport` + `binaries.library()`"*로 적었다. **그 둘만으로는 아무것도 부를 수 없다.**
+
+| 필요한 것 | 있었나 |
+|---|---|
+| `binaries.library()` | ❌ → 넣었다 |
+| `@JsExport` 표면 | ❌ → `SlimeCore` |
+| **`RuleTable` ← JSON** | ✅ **있었다** — `PolicyJson.parseTable` |
+| **`PlanRequest` ← JSON** | ❌ **없었다.** `PlanJson`은 **나가는 쪽만** 있다 |
+
+**넷째가 이 작업의 본체다.** Hub가 Kotlin이던 동안에는 요청을 코드로 조립했으므로
+들어오는 쪽이 필요 없었고, **society가 Hub가 되면서 그 자리가 처음 생긴다.**
+
+### 1.2 경계를 **문자열 하나**로 좁혔다
+
+`PlanRequest`는 `Map<String, Any?>`를 품고 있어 **`@JsExport`로 내보낼 수 없다.**
+내보낼 수 있게 모양을 바꾸면 **Kotlin 타입이 JS의 사정으로 휜다.**
+
+```kotlin
+@JsExport object SlimeCore { fun plan(policyJson: String, requestJson: String): String }
+```
+
+**계획은 여기서 만들지 않는다** — 파싱과 전달뿐이고 계산은 `VariantPlanner`가 한다.
+그래야 **계획을 내는 곳이 하나로 남는다.**
+
+### 1.3 파서가 지키는 것 넷 — 시험이 고정한다
+
+| | 왜 |
+|---|---|
+| **필수 필드가 없으면 던진다** | 기본값으로 메우면 **계획이 조용히 달라진다** — 화면은 그려지므로 아무도 모른다 |
+| **모르는 낱말은 던진다** | 기본값으로 떨어뜨리면 **보내는 쪽의 오타가 «기본 밀도로 잘 돌았다»가 된다** |
+| **빈 `allowedModalities` ≠ 시각** | 키가 없는 것(기본값)과 빈 배열은 **다른 뜻**이다 — 후자는 *"어떤 수단도 허용하지 않는다"* |
+| **모르는 키는 무시** | 보내는 쪽이 필드를 더해도 이쪽이 멈추지 않아야 한다 |
+
+**`PolicyJson`과 같은 수동 파서다.** `@Serializable`은 컴파일러 플러그인이 필요한데,
+`core`는 *"JsonElement 트리 파싱만 사용 — 플러그인 불필요"*로 서 있고 그 판단이 JS·Native를 떠받친다.
+
+### 1.4 막힌 것을 계획처럼 돌려주지 않는다
+
+`PlanOutcome.Blocked`는 `{"blocked": true, gateVersion, explanations}`로 나간다.
+**`explanations`를 버리지 않는다** — 그것이 *"왜 화면이 안 바뀌었는가"*의 유일한 답이고,
+삼키면 사용자에게 **아무 일도 일어나지 않은 것**으로 보인다.
+
+### 1.5 society가 다음에 할 일 — **재료의 절반이 아직 없다**
+
+`core`는 이제 부를 수 있다. 다만 **부를 재료**를 보면 이렇다.
+
+| `PlanRequest`의 재료 | society에 있나 |
+|---|---|
+| `proposal`(`IntentProposal`) | ◐ `ui-intent.ts`가 전이 명령을 낸다 — **형식을 맞추는 일이 남았다** |
+| `target`(`DeviceView`) | ❌ **렌더러가 보내야 한다** |
+| `facts` | ❌ 센서. **없어도 계획은 난다**(빈 목록) |
+| 정책 테이블 | ❌ **컴파일된 JSON을 society가 지녀야 한다** — YAML 파서는 `jvmMain`에만 있다 |
+
+**그래서 ①이 섰다고 계획이 바로 도는 것은 아니다.** 다음 자리는 `DeviceView`와 정책 테이블 배포다.
+
+---
+
+## ①-2 정정 — **파서가 계약이 아니라 Kotlin 내부 타입을 받고 있었다** (2026-08-24)
+
+society가 계획을 부르기 시작하면서 `contracts/ui-intent-proposal.schema.json`을 열었고,
+**총괄이 만든 `PlanRequestJson.parseProposal`이 계약과 어긋나 있었다.**
+
+| 계약 | 총괄이 받던 것 |
+|---|---|
+| `specVersion` **필수** | **안 봤다** |
+| `agent: { id, version, trustTier }` | `agentId` · `trustTier` **평면** |
+| `semanticComponents` | `components` |
+| `preferredPresentation.density` · `.modalities` | `preferredDensity` · `allowedModalities` |
+| `constraints.mustShow` 등 | 평면 |
+| `semanticComponents[].risk`·`privacy` **필수** | **기본값으로 메움** |
+
+**Kotlin `IntentProposal`은 Hub 내부 표현이고 계약은 제출 형식이다.**
+총괄이 **내부 표현의 JSON을 받게 만들었다** — 그러면 society가 그 내부 표현을 알아야 하고,
+**`§52`(`agentRef`가 갈린 자리)가 새 이음매에서 한 번 더 난다.**
+
+### 무엇을 고쳤나
+
+`parseProposal`이 **계약 형식을 받는다.** 그리고 시험 셋을 더해 고정했다.
+
+| | |
+|---|---|
+| `specVersion`이 없으면 던진다 | 안 보면 **다음 판이 조용히 섞인다** |
+| `risk`·`privacy`가 없으면 던진다 | 메우면 **위험도를 말하지 않은 조각이 «낮음»으로 들어간다** |
+| **평면 `agentId`를 보내면 던진다** | **그 둘이 갈리는 것이 `§52`의 모양이다** — 시험이 그 방향을 막는다 |
+
+### 계약에 없어서 못 싣는 것 — **이름**
+
+`semanticComponents[]`는 `additionalProperties: false`이고
+`role`·`contentRef`·`actions`·`risk`·`privacy`만 허용한다. **사람이 읽을 이름 칸이 없다.**
+
+Kotlin `ProposalComponent`에는 `label`·`summary`·`details`·`sourceAgent`가 있지만
+**계약에는 없다** — **Hub가 채우는 자리**이지 제출자가 보내는 값이 아니다.
+그래서 society는 이름을 싣지 않고, **계약 밖으로 나가지 않는다.**
+
+> **`AgentFusion`이 `sourceAgent`를 채우는 것과 같은 계열이다.**
+> 제출된 것과 Hub가 붙인 것이 섞이면 **감사에서 누가 낸 말인지 가릴 수 없다.**
+
+**실측:** 단위 전부(`--rerun-tasks`) · e2e `49/49`.
+
+---
+
+## ①-3 이름을 나르는 길 — **`labels`는 제안 밖에 있다** (2026-08-24)
+
+①-2가 *"society는 이름을 싣지 않는다"*로 닫았다. **그러면 화면에 `Recruiting`이라는
+영어 상태명이 그대로 뜬다** — 버튼 이름이 행동 ID이기 때문이다.
+
+`VariantPlanner`(`:372-380`)는 `actions`마다 버튼 조각을 만들면서
+`ProposalComponent.actionLabels[action]`을 그 버튼의 이름으로 쓴다. **그 표가 비면 ID가 보인다.**
+
+### 어디로 나르나
+
+**제안 안이 아니라 `PlanRequest`의 형제 자리다.**
+
+```json
+{ "proposal": { "specVersion": "slime.ui-intent/1.0", ... },
+  "labels": { "party.transition": {
+      "name": "다음 단계", "summary": "역할 2자리 중 2자리 비어 있음",
+      "actions": { "Recruiting": "모집 시작" } } } }
+```
+
+| | |
+|---|---|
+| 계약 안에 못 넣는다 | `semanticComponents[]`가 `additionalProperties: false`다 |
+| 그래서 **밖**이다 | `parseProposal(obj.obj("proposal"), obj.objOrNull("labels"))` — `role`로 짝짓는다 |
+| 없으면 빈 표 | 던지지 않는다. **이름이 없는 것은 계약 위반이 아니다** |
+
+**`AgentFusion`이 `sourceAgent`를 채우는 것과 같은 자리다.** 제출된 것과 Hub가 붙인 것을
+섞지 않으므로, **감사에서 «에이전트가 한 말»과 «Hub가 붙인 이름»을 여전히 가를 수 있다.**
+
+### 부르는 쪽이 `semanticRole`로 묶는 이유
+
+society는 전이 하나에 조각 하나를 두지 않고 **`semanticRole` 단위로 묶어 `actions`에 담는다.**
+**위험도가 그 단위로 갈리기 때문이다** — 전이마다 조각을 따로 두면 저위험 전이도
+고위험 조각처럼 그려지고, 전부를 한 조각에 담으면 반대로 고위험이 낮게 그려진다.
+
+**실측:** `:core:jvmTest` · `:core:jsNodeTest` · `:renderer-web:jsNodeTest` · `:hub-dev:test`
+(`--rerun-tasks`) · e2e `49/49` · society에서 **한글 버튼 이름이 나왔다.**
+
+```
+ - party.transition.Recruiting | SemanticAction | 이름: 모집 시작 | risk: low
+ - party.transition.Cancelled  | SemanticAction | 이름: 파티 철회 | risk: low
+```
+
+---
+
+## ①-4 곁길을 하나로 — **이름만으로는 빈 상자가 남는다** (2026-08-24)
+
+①-3이 `actionLabels`로 **버튼 이름**을 날랐다. 그런데 society의 화면을 실측해 보니
+버튼 위에 이런 것이 떠 있었다.
+
+```
+channel           | Detail | 제목: channel          | 내용: []
+party.transition  | Detail | 제목: party.transition | 내용: []
+```
+
+**이름 문제가 아니라 내용 문제였다.** `VariantPlanner:335`가
+`text = listOfNotNull(c.summary) + c.details`로 조각의 내용을 만드는데,
+`summary`도 **Hub가 채우는 자리**이고 society가 안 채우고 있었다.
+
+### `actionLabels` → `labels`
+
+곁길을 **하나 더 만들지 않고 있는 것을 넓혔다.**
+
+```json
+"labels": { "party.transition": {
+    "name": "다음 단계",
+    "summary": "역할 2자리 중 2자리 비어 있음",
+    "actions": { "Recruiting": "모집 시작" } } }
+```
+
+| | |
+|---|---|
+| `name` → `ProposalComponent.label` | `VariantPlanner:340` — `name = c.label ?: c.role` |
+| `summary` → `.summary` | **어느 밀도에서든 보인다** — 워치에서도 남는다 |
+| `actions` → `.actionLabels` | ①-3에서 하던 그것 |
+
+**이름과 요약과 버튼 이름이 각각 다른 길로 오면** *"사람이 읽을 말이 세 군데서 온다"*가
+된다. `actionLabels`는 하루 전에 총괄이 만든 것이고 society 말고 쓰는 데가 없어
+**지금 넓히는 것이 가장 쌌다.**
+
+**없는 것은 던지지 않는다.** 이름을 안 붙일 수도 있고(붙이는 쪽이 Hub다), 그때 화면은
+`role`과 행동 ID를 그대로 보인다 — 시험이 그 두 방향을 다 고정한다.
+
+**실측:** 단위 전부(`--rerun-tasks`) · e2e `49/49` · society `175`.
+
+---
+
+## ①-5 `surface`만 어휘 검사를 안 받고 있었다 (2026-08-24)
+
+society가 기기를 말하기 시작하면서 `parseDevice`를 열었다.
+
+```kotlin
+// 종전
+DeviceView(deviceRef = obj.str("deviceRef"), surface = obj.str("surface"))
+```
+
+**`density`·`modality`는 모르는 낱말에 던지는데 `surface`만 그냥 통과했다.**
+계약(`common.schema.json#/$defs/surface`)이 일곱을 정해 두었는데도 그렇다.
+
+**그 값으로 플래너가 행동 개수를 자른다** — 워치 1·글래스 0·그 외 3.
+모르는 낱말은 `else` 가지로 떨어져 **«3개까지»가 되고, 화면은 멀쩡해 보인다.**
+`"Web"` 하나가 **워치에 버튼 셋을 띄운다.**
+
+이제 던진다. `DeviceView.surface`가 `String`이라 **여기가 유일한 방어선이다.**
+
+### 렌더러가 자기 기기를 말한다
+
+```kotlin
+send("slime.channel.select", buildJsonObject {
+    put("channelId", JsonPrimitive(id))
+    put("deviceRef", JsonPrimitive(DEVICE))
+    put("surface", JsonPrimitive("web"))
+})
+```
+
+**새 봉투를 만들지 않았다** — 채널을 고르는 그 자리에 함께 싣는다.
+첫 봉투를 따로 두면 **그것을 안 보내는 클라이언트가 조용히 웹이 된다.**
+
+**실측:** 단위 전부(`--rerun-tasks`) · e2e `49/49` · society에서 워치 `1`개 · 글래스 `0`개.

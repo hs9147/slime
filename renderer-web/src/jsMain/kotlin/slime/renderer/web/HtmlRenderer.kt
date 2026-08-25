@@ -26,6 +26,16 @@ data class RenderContext(
      * 뜻이지 있던 화면을 지울 이유가 아니다.
      */
     val blockedExplanation: String? = null,
+    /**
+     * Hub가 요청 자체를 거부했을 때의 사유(`slime.channel.error`).
+     *
+     * **[blockedExplanation]과 다른 사실이다.** 저것은 **정책 게이트**가 계획을 막은
+     * 것이고 이것은 **도메인 규칙**이 요청을 거절한 것이다 — *"역할이 충원되지
+     * 않았다"* 같은 말이 여기로 온다. **섞으면 감사에서 정책과 규칙을 가릴 수 없다.**
+     *
+     * `role="alert"`이다. 사용자가 방금 누른 것이 안 됐으므로 **정중히 기다리지 않는다.**
+     */
+    val channelError: String? = null,
 )
 
 /**
@@ -79,6 +89,14 @@ object HtmlRenderer {
             sb.append(
                 """<div class="blocked-notice" role="status" aria-live="polite">""" +
                     """요청한 변경이 막혀 화면을 그대로 둡니다 — ${esc(it)}</div>"""
+            )
+        }
+
+        // 거부는 방금 누른 것에 대한 답이다. 화면은 그대로 두고 사실만 얹는다.
+        context.channelError?.takeIf { it.isNotEmpty() }?.let {
+            sb.append(
+                """<div class="channel-error" role="alert">""" +
+                    """요청이 거부되었습니다 — ${esc(it)}</div>"""
             )
         }
 

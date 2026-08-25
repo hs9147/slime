@@ -12,6 +12,16 @@ import { chromium } from 'playwright';
 
 const PORT = Number(process.env.SLIME_PORT ?? 8099);
 const BASE = `http://localhost:${PORT}`;
+
+/**
+ * **채널이 토큰 없이는 열리지 않는다** (society Hub, 2026-08-24).
+ * `hub-dev`는 대역이라 값을 **검사하지 않지만**, 렌더러는 값이 없으면 **붙지 않는다.**
+ *
+ * **컨텍스트마다 심는다.** 페이지 하나에만 심으면 새 컨텍스트에서 만든 페이지가
+ * 조용히 연결 없이 뜨고, 증상은 *"렌더링이 안 된다"*로 나와 원인이 멀어진다.
+ */
+const injectToken = (target) =>
+  target.addInitScript(() => { window.__slimeToken = 'e2e.dev.token'; });
 // 리스를 줄여 T-60초 경고 전이를 초 단위로 본다. 60초보다 커야 "경고 없음 → 경고"가 생긴다.
 const LEASE_MS = 70_000;
 
@@ -74,6 +84,7 @@ async function run(page) {
   );
 
   // 헤드리스에는 음성 엔진이 없다 — 발화 호출 자체를 기록해 확인한다
+  await injectToken(page);
   await page.addInitScript(() => {
     window.__spoken = [];
     const synth = window.speechSynthesis;
@@ -261,6 +272,7 @@ async function run(page) {
   //      스타일을 함께 내보내지 않으면 계획이 정한 등급이 아무 효과가 없다.
   const probe = async (opts) => {
     const ctx = await page.context().browser().newContext(opts);
+    await injectToken(ctx);
     const q = await ctx.newPage();
     await q.goto(`${BASE}/index.html`);
     await q.waitForSelector('#app .semantic-action');
@@ -290,6 +302,7 @@ async function run(page) {
   //       전부 멈춘다. 접근성 설정은 하드 제약이므로 이것도 표시만이 아니라 동작으로 본다.
   {
     const ctx = await page.context().browser().newContext({ reducedMotion: 'reduce' });
+    await injectToken(ctx);
     const q = await ctx.newPage();
     await q.addInitScript(() => {
       window.__morphs = 0;

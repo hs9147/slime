@@ -216,6 +216,34 @@ class HtmlRendererTest {
     }
 
     @Test
+    fun aRejectedRequestSaysWhyAndKeepsTheScreen() {
+        // 방금 누른 것이 안 됐다 — 화면은 그대로 두고 사유만 얹는다
+        val html = HtmlRenderer.render(
+            plan(),
+            RenderContext("device:web.a", "interactive", channelError = "역할이 충원되지 않았다"),
+        )
+        assertTrue("channel-error" in html)
+        assertTrue("역할이 충원되지 않았다" in html)
+        // 하던 화면은 남는다
+        assertTrue("여행 일정 후보 비교" in html)
+        // **정책 차단과 섞이지 않는다** — 저것은 게이트가 막은 것이고 이것은 규칙이 거절한 것
+        assertTrue("blocked-notice" !in html)
+        // 조용히 알릴 자리가 아니다 — 사용자가 답을 기다리고 있다
+        assertTrue(Regex("""channel-error"[^>]*role="alert"""").containsMatchIn(html))
+    }
+
+    @Test
+    fun aRejectionIsEscapedLikeEverythingElseFromTheServer() {
+        // 사유는 서버가 준 문자열이다 — 계획에서 온 문자열과 같은 규칙을 받는다
+        val html = HtmlRenderer.render(
+            plan(),
+            RenderContext("device:web.a", "interactive", channelError = "<img src=x onerror=1>"),
+        )
+        assertTrue("<img" !in html)
+        assertTrue("&lt;img" in html)
+    }
+
+    @Test
     fun planForAnotherDeviceIsRejected() {
         val html = HtmlRenderer.render(plan(), RenderContext("device:web.b", "interactive"))
         assertTrue("plan-rejected" in html)

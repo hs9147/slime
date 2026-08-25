@@ -57,11 +57,22 @@ private object ClientState {
     /** 마지막으로 낭독한 계획. 재렌더마다 다시 읽으면 소음이다. */
     var spokenPlanId: String? = null
 
+    /** 마지막으로 진동한 계획. 낭독과 같은 이유로 한 번만 울린다. */
+    var vibratedPlanId: String? = null
+
     /** 연결된 채널 목록 = 메뉴. 계획이 아니므로 계획 상태와 따로 둔다. */
     var channels: JsonObject? = null
 
     /** 정책이 변경을 막았을 때의 설명. 화면은 그대로 두고 이것만 얹는다. */
     var blockedExplanation: String? = null
+
+    /**
+     * Hub가 요청을 거부한 사유. **정책 차단과 다른 사실이라 따로 둔다.**
+     *
+     * 종전에는 `slime.channel.error`를 받는 가지가 아예 없어 **사유가 조용히
+     * 사라졌다** — 빈 메시지를 보내도 아무 일도 안 일어난 것처럼 보였다.
+     */
+    var channelError: String? = null
 }
 
 private lateinit var channel: EnvelopeChannel
@@ -115,6 +126,7 @@ private fun renderCurrent() {
                 DEVICE, ClientState.grant, ClientState.confirmed, ClientState.connected,
                 draftLossImminent = ClientState.lossWarned,
                 blockedExplanation = ClientState.blockedExplanation,
+                channelError = ClientState.channelError,
             ),
         )
         nameForMorph(app, "a-")
@@ -199,7 +211,19 @@ private fun renderMenu() {
         val button = node as? HTMLElement ?: return@forEach
         val id = button.getAttribute("data-channel-id") ?: return@forEach
         button.addEventListener("click", {
-            send("slime.channel.select", buildJsonObject { put("channelId", JsonPrimitive(id)) })
+            // **자기 기기를 함께 말한다.** Hub는 이 값으로 밀도·목표 크기·수단을
+            // 고르고 **행동 개수를 자른다**(워치 1·글래스 0). 안 보내면 Hub가
+            // 기본값을 쓰고, 그러면 **워치에도 데스크톱 화면이 온다.**
+            send(
+                "slime.channel.select",
+                buildJsonObject {
+                    put("channelId", JsonPrimitive(id))
+                    put("deviceRef", JsonPrimitive(DEVICE))
+                    // `contracts/common.schema.json#/$defs/surface`의 낱말이다.
+                    // **이 렌더러는 웹이다** — 기기를 짐작하지 않는다
+                    put("surface", JsonPrimitive("web"))
+                },
+            )
         })
     }
 }
@@ -347,16 +371,45 @@ private fun onEnvelope(envelope: Envelope) {
                     ClientState.currentPlan = data
                     // 새 계획이 왔다는 것은 더 이상 막혀 있지 않다는 뜻이다
                     ClientState.blockedExplanation = null
+                    // 거부 사유도 함께 내린다 — 새 계획은 새 상태이고, 옛 거부는
+                    // 더 이상 무엇도 설명하지 않는다. 남겨 두면 화면이 거짓말을 한다
+                    ClientState.channelError = null
                     log("계획 수신: ${data.str("planId")}")
                     renderCurrent()
                     // 수단이 음성이면 실제로 읽는다 — 표시만 하고 말하지 않으면 거짓말이다
                     speakIfPlanned(data)
+                    vibrateIfPlanned(data)
                 }
             }
         }
         "slime.channel.list" -> {
             ClientState.channels = data
             renderMenu()
+        }
+        "slime.channel.error" -> {
+            // **Hub가 이미 사람이 읽을 말로 보낸다** — society의 도메인 규칙이
+            // *"역할이 충원되지 않았다"*처럼 한글 사유를 낸다. 렌더러가 고쳐 쓰지 않는다.
+            val reason = data?.str("message").orEmpty()
+            ClientState.channelError = reason
+            log("거부 수신: $reason")
+            if (ClientState.currentPlan != null) {
+                renderCurrent()
+            } else {
+                // 계획이 오기 전에 거부당할 수 있다 — 채널을 고르는 자리가 그렇다.
+                // 유지할 화면이 없으면 그 사실만 알린다 (`slime.ui-blocked`와 같은 처리)
+                val app = document.getElementById("app") as? HTMLElement
+                if (app != null) {
+                    // **문자열로 조립하지 않는다.** 사유는 서버가 준 값이고
+                    // `HtmlRenderer.esc`는 여기서 닿지 않는다 — `textContent`로 넣으면
+                    // 이스케이프할 것 자체가 없다
+                    val notice = document.createElement("div")
+                    notice.setAttribute("class", "channel-error")
+                    notice.setAttribute("role", "alert")
+                    notice.textContent = "요청이 거부되었습니다 — $reason"
+                    app.innerHTML = ""
+                    app.appendChild(notice)
+                }
+            }
         }
         "slime.ui-distribution" -> {
             val roles = (data?.get("assignments") as? kotlinx.serialization.json.JsonArray)
@@ -390,6 +443,54 @@ private fun onEnvelope(envelope: Envelope) {
  *
  * 같은 계획을 두 번 읽지 않는다 — 재렌더마다 반복하면 소음이다.
  */
+/**
+ * 계획의 수단이 진동이면 **실제로 울린다** (`ACC-1` 확정 — *"음성과 진동"*).
+ *
+ * 종전에는 `HtmlRenderer`가 `"haptic" -> "진동으로"`라고 **낱말만 그렸다.**
+ * 화면을 볼 수 없어 수단이 진동으로 바뀐 사용자에게 *"진동으로"*라는 글자는
+ * **아무것도 전하지 못한다** — 그 글자를 읽으려면 화면을 봐야 하기 때문이다.
+ *
+ * **패턴을 지어내지 않는다.** 계약에 진동 패턴이 없으므로 한 번 짧게만 울린다.
+ * *"길게 = 위험"* 같은 뜻을 여기서 만들면 **화면이 계약에 없는 말을 하게 된다.**
+ *
+ * ## ⚠️ 지금 이 함수는 **불리지 않는다**
+ *
+ * 플래너가 `HAPTIC`을 후보로 올리는 자리는 `handAvailability: none` 하나인데,
+ * 그 규칙에 `modalityShift`가 **비어 있다**(`ContextModel.kt`) —
+ * *"필요한 것은 비터치 입력이고 **그것이 아직 없다. 크게 만들어 보살핀 척하지 않는다**"*.
+ *
+ * **그 규칙을 여는 조건이 «인식 위치 확정»이다**(`nontouch-input.md` §5 ①,
+ * `ADR-1` 축 나 — 주관자 미결). **여기를 먼저 세워 두는 이유는 하나다:**
+ * 규칙이 열렸을 때 출력 경로가 없으면 **화면이 다시 «진동으로»라는 낱말만 그린다.**
+ * 그것이 지금 고치는 결함이고, 순서를 반대로 두면 같은 결함이 한 번 더 난다.
+ *
+ * **「불리지 않는다」를 적어 두는 것이 이 주석의 몫이다** — 적지 않으면 다음에 읽는
+ * 사람이 *"진동은 되는구나"*로 읽고, 그것은 되지 않는다.
+ *
+ * `nontouch-input.md` §2.4의 고위험 **확인**은 여기 없다. 그것은 STT가 선 뒤의 일이다.
+ * 이 함수는 **출력**만 한다 — 출력은 인식 위치 축과 무관하다.
+ *
+ * 같은 계획을 두 번 울리지 않는다 — 낭독과 같은 이유다.
+ */
+private fun vibrateIfPlanned(plan: JsonObject) {
+    val modality = plan.str("modality") ?: "visual"
+    val planId = plan.str("planId")
+    if (modality != "haptic" || planId == ClientState.vibratedPlanId) return
+    ClientState.vibratedPlanId = planId
+
+    val navigator = window.navigator.asDynamic()
+    if (navigator.vibrate == null || navigator.vibrate == undefined) {
+        // **화면 표시로 남는 것이 폴백이다.** 못 울린다고 조용히 넘어가면
+        // 사용자는 알림이 온 적 없다고 여긴다
+        log("이 기기는 진동을 지원하지 않는다 — 화면 표시로 남는다")
+        return
+    }
+    navigator.vibrate(VIBRATE_MS)
+}
+
+/** 한 번 짧게. 계약에 패턴이 없으므로 **뜻을 담지 않는다** */
+private const val VIBRATE_MS = 200
+
 private fun speakIfPlanned(plan: JsonObject) {
     val modality = plan.str("modality") ?: "visual"
     val planId = plan.str("planId")
@@ -472,12 +573,31 @@ private fun bindToggle(id: String, type: String, key: String) {
     })
 }
 
+/**
+ * 이 화면의 세션 토큰.
+ *
+ * **발급자가 아직 없다**(`INFRA-5` — `B5`=Identity Platform 확정, 배선 대기).
+ * 그래서 **여기서 로그인을 흉내 내지 않는다** — 가짜 토큰을 만들어 두면 Hub가 거절하고,
+ * 거절을 화면이 *"연결 실패"*로 그려 **없는 결함을 찾게 된다.**
+ *
+ * 지금은 **바깥이 넣어 준 값만 읽는다.** 로그인이 서면 그 흐름이 같은 자리에 값을 놓고,
+ * **이 함수도 호출부도 바뀌지 않는다.**
+ */
+private fun sessionToken(): String? =
+    (window.asDynamic().__slimeToken as? String)?.takeIf { it.isNotBlank() }
+
 fun main() {
     if (js("typeof document === 'undefined'") as Boolean) return
 
     val scheme = if (window.location.protocol == "https:") "wss" else "ws"
-    val ws = WebSocketChannel("$scheme://${window.location.host}/channel")
+    val ws = WebSocketChannel("$scheme://${window.location.host}/channel", ::sessionToken)
     channel = ws
+    ws.onAuthRejected {
+        // **다시 붙지 않는다.** 토큰이 없거나 거절됐다는 것은 로그인이 필요하다는 뜻이고,
+        // 그것은 채널이 풀 수 있는 문제가 아니다
+        log("인증이 필요하다 — 로그인 뒤에 다시 연다")
+        setConnectionState(ChannelState.CLOSED)
+    }
     ws.onState { state ->
         setConnectionState(state)
         log("채널 상태: ${state.name}")
