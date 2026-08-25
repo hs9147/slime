@@ -79,6 +79,11 @@ enum class TargetSize(val wire: String) {
 /** 출력 수단. contracts/common.schema.json의 modality와 같은 어휘. */
 enum class Modality(val wire: String) {
     VISUAL("visual"), SPEECH("speech"), AUDIO("audio"), HAPTIC("haptic");
+
+    companion object {
+        /** 계약의 값들. `PlanGuard`가 모르는 값이 화면에 새는 것을 여기서 막는다. */
+        val WIRE_VALUES: Set<String> = entries.map { it.wire }.toSet()
+    }
 }
 
 /** 계획 대상 디바이스의 최소 뷰. Capability Registry의 M2 축약형. */
@@ -167,6 +172,22 @@ data class UiPlan(
     val minHoldMs: Int,
     val gateVersion: String,
     val verdict: Verdict,
+    /**
+     * 확인 관문을 **어느 채널로 되읽는가** (`nontouch-input.md` §2.1).
+     * `verdict = REQUIRE_CONFIRMATION`일 때만 뜻이 있다.
+     *
+     * **확인 수단이 실행 수단과 같으면 확인이 아니다.** 음성으로 오인식된 명령을
+     * 음성으로 되읽어 주면 소음·억양·동음이의라는 **원인이 확인 단계에서도 그대로
+     * 작동한다** — 두 번 물어 두 번 잘못 알아듣는 것은 한 번 잘못 아는 것보다
+     * **나쁘다**(사용자가 확인했다는 기록이 남는다).
+     *
+     * **관문과 같은 층에 둔다.** 관문은 계획 하나에 하나 뜨므로 되읽기 채널도 하나다 —
+     * 조각마다 다른 채널을 말하면 화면이 무엇으로 되읽을지 고를 수 없다.
+     *
+     * 되읽기 채널이지 **응답 채널이 아니다.** 응답은 손을 못 쓰는 한 음성뿐이고
+     * (§2.4 *"진동은 절반만 닫는다"*), 나머지 절반은 §2.2(명시적 긍정만 통과)가 멘다.
+     */
+    val confirmVia: Modality? = null,
     val auditRef: String,
     val sensing: List<SensingDisclosure> = emptyList(),
 )

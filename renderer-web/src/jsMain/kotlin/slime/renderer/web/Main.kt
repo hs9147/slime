@@ -71,6 +71,9 @@ private object ClientState {
     /** 이 기기에서 음성 입력을 쓸 수 없다고 판정했다. 한 번 정해지면 다시 묻지 않는다. */
     var voiceUnavailable: Boolean = false
 
+    /** 확인 되읽기를 이미 울린 계획. 재렌더마다 다시 울리면 그것이 소음이다. */
+    var confirmVibratedPlanId: String? = null
+
     /** 연결된 채널 목록 = 메뉴. 계획이 아니므로 계획 상태와 따로 둔다. */
     var channels: JsonObject? = null
 
@@ -311,6 +314,14 @@ private fun wire(app: HTMLElement) {
         log("승인 전송")
         send("slime.user.override", buildJsonObject { put("action", JsonPrimitive("confirm")) })
     })
+    // 「유지」에는 핸들러가 없었다 — 그리기만 하고 누르면 아무 일도 안 났다.
+    // 음성 확인이 이 자리를 쓰게 되면서 드러났다: 「취소」라고 말할 곳이 필요하다.
+    // **Hub에 보낼 것은 없다.** 확인을 안 한 것이 곧 «유지»이고, 배너를 걷는 것으로
+    // 족하다 — 새 봉투를 만들면 «거절»이라는 없던 상태가 생긴다.
+    (app.querySelector("[data-dismiss]") as? HTMLElement)?.addEventListener("click", {
+        log("확인하지 않음 — 하던 화면을 그대로 둡니다")
+        (app.querySelector(".confirm-banner") as? HTMLElement)?.remove()
+    })
     (app.querySelector(".compose-field") as? HTMLTextAreaElement)?.addEventListener("input", { event ->
         ClientState.draftText = (event.target as HTMLTextAreaElement).value
         ClientState.lastEditAt = js("Date.now()") as Double
@@ -392,6 +403,9 @@ private fun onEnvelope(envelope: Envelope) {
                     vibrateIfPlanned(data)
                     // 손을 쓸 수 없는 계획이면 듣기 시작하고, 아니면 마이크를 닫는다
                     listenIfPlanned(data)
+                    // 확인이 필요한데 되읽기 채널이 진동이면 울린다 (§2.1).
+                    // 낭독·진동과 달리 **계획이 아니라 관문이 조건**이라 따로 판단한다.
+                    vibrateConfirmIfNeeded(data)
                 }
             }
         }
@@ -503,6 +517,46 @@ private fun vibrateIfPlanned(plan: JsonObject) {
 
 /** 한 번 짧게. 계약에 패턴이 없으므로 **뜻을 담지 않는다** */
 private const val VIBRATE_MS = 200
+
+/**
+ * 고위험 확인의 되읽기 (`nontouch-input.md` §2.1).
+ *
+ * **음성으로 부른 것을 음성으로 되읽으면 확인이 아니다** — 소음·억양·동음이의라는
+ * 오인식의 원인이 확인 단계에서도 그대로 작동한다. 진동은 그 원인을 **하나도
+ * 공유하지 않는** 유일한 채널이라 여기 쓴다.
+ *
+ * **어느 채널인지는 계획이 정한다**(`confirmVia`). 렌더러가 «음성이면 진동»을 스스로
+ * 정하면 같은 규칙이 두 곳에 생기고, `PlanGuard`가 §2.1 위반을 잡아도 렌더러가
+ * 조용히 메워 버린다.
+ *
+ * 진동이 안 되는 기기에서는 **화면의 확인 배너가 그대로 남는다** — 못 울린다고
+ * 관문을 여는 일은 없다.
+ */
+private fun vibrateConfirmIfNeeded(plan: JsonObject) {
+    val decision = plan["policyDecision"] as? JsonObject
+    if (decision?.str("verdict") != "requireConfirmation" || ClientState.confirmed) return
+    // **계획에서 읽는다.** DOM을 보면 형태 전환(`startViewTransition`)이 비동기라
+    // 배너가 아직 안 그려진 순간에 조용히 아무것도 안 울린다 — 실제로 겪었다.
+    if (decision.str("confirmVia") != "haptic") return
+
+    val planId = plan.str("planId")
+    if (planId == ClientState.confirmVibratedPlanId) return
+    ClientState.confirmVibratedPlanId = planId
+
+    val navigator = window.navigator.asDynamic()
+    if (navigator.vibrate == null || navigator.vibrate == undefined) {
+        log("이 기기는 진동을 지원하지 않는다 — 화면의 확인이 그대로 남는다")
+        return
+    }
+    navigator.vibrate(CONFIRM_VIBRATE_MS)
+}
+
+/**
+ * 확인 되읽기의 진동. **계획 도착 알림(`VIBRATE_MS`)과 길이를 달리 둔다** —
+ * 같으면 «무언가 왔다»와 «확인이 필요하다»가 손끝에서 구별되지 않는다.
+ * 계약에 패턴 어휘가 없으므로 **뜻을 담지는 않고**, 다르다는 것만 만든다.
+ */
+private const val CONFIRM_VIBRATE_MS = 500
 
 /**
  * 음성 입력 (`nontouch-input.md` §1 ②·§2).
@@ -636,6 +690,15 @@ private fun onHeard(transcript: String, confidence: Double, phrases: List<String
         return
     }
     val normalized = transcript.replace(" ", "")
+
+    // 확인 관문이 열려 있으면 **그것부터 듣는다.** 관문 앞에서 다른 행동을 받으면
+    // 확인을 건너뛰는 길이 생긴다 — 관문이 있는데 우회로가 있는 셈이다.
+    val banner = document.querySelector(".confirm-banner") as? HTMLElement
+    if (banner != null) {
+        onHeardAtConfirm(normalized, transcript, banner)
+        return
+    }
+
     val matched = phrases.filter { normalized.contains(it.replace(" ", "")) }
     if (matched.size != 1) {
         val why = if (matched.isEmpty()) "화면에 없는 말" else "여러 행동에 걸림"
@@ -652,6 +715,35 @@ private fun onHeard(transcript: String, confidence: Double, phrases: List<String
     // 그러면 한쪽이 낡는 날 음성만 막히지 않는 행동이 생긴다.
     log("음성 명령: $phrase")
     button.click()
+}
+
+/**
+ * 확인 관문 앞에서 들은 말 (`nontouch-input.md` §2.2·§2.4).
+ *
+ * **§2.2 — 오인식의 기본값은 «실행 안 함»이다.** 명시적 긍정이 있어야만 통과하고,
+ * 못 알아들었을 때 실행되는 쪽으로 실패하지 않는다. 그래서 «확인»도 «취소»도 아닌
+ * 말은 **아무것도 하지 않는다** — 되물을 뿐이다.
+ *
+ * **§2.4 — 진동은 절반만 닫는다.** 되읽기는 오인식과 무관한 채널(진동)로 갔지만
+ * 사용자의 응답은 손을 못 쓰는 한 음성뿐이다. 이 함수가 그 나머지 절반이다.
+ */
+private fun onHeardAtConfirm(normalized: String, transcript: String, banner: HTMLElement) {
+    val confirm = HtmlRenderer.CONFIRM_PHRASE
+    val dismiss = HtmlRenderer.DISMISS_PHRASE
+    // 둘 다 들리면 어느 쪽인지 모르는 것이다 — §2.2대로 실행하지 않는다.
+    val saysConfirm = normalized.contains(confirm)
+    val saysDismiss = normalized.contains(dismiss)
+    when {
+        saysConfirm && !saysDismiss -> {
+            log("음성 확인: $confirm")
+            (banner.querySelector("[data-confirm]") as? HTMLElement)?.click()
+        }
+        saysDismiss && !saysConfirm -> {
+            log("음성 확인: $dismiss — 그대로 둡니다")
+            (banner.querySelector("[data-dismiss]") as? HTMLElement)?.click()
+        }
+        else -> log("확인을 받지 못했습니다 — 「$confirm」 또는 「$dismiss」라고 말하세요 ($transcript)")
+    }
 }
 
 /**

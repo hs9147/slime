@@ -78,6 +78,10 @@
           "enum": ["allow", "requireConfirmation"],
           "description": "deny된 Plan은 렌더러에 전달되지 않으므로 여기에는 나타날 수 없다."
         },
+        "confirmVia": {
+          "$ref": "common.schema.json#/$defs/modality",
+          "description": "확인 관문을 어느 채널로 되읽는가. verdict=requireConfirmation일 때만 뜻이 있다. 확인 수단이 실행 수단과 같으면 확인이 아니다 — 음성으로 오인식된 명령을 음성으로 되읽으면 소음·억양·동음이의라는 같은 원인이 확인 단계에서도 작동한다. 되읽기 채널이지 응답 채널이 아니다."
+        },
         "auditRef": { "type": "string", "minLength": 1 }
       },
       "required": ["gateVersion", "verdict", "auditRef"],

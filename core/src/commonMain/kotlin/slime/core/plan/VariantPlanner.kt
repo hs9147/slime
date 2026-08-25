@@ -273,6 +273,18 @@ class VariantPlanner(
             minHoldMs = 3000,
             gateVersion = gateVersion,
             verdict = verdict,
+            // 확인은 **실행과 다른 채널로 되읽는다** (`nontouch-input.md` §2.1). 음성으로
+            // 부른 것을 음성으로 되읽으면 오인식의 원인(소음·억양·동음이의)이 확인
+            // 단계에서도 그대로 작동한다. 진동이 그 수단인 이유는 §2.1의 표에 있다 —
+            // 음성 인식을 무너뜨리는 원인을 **하나도 공유하지 않는** 유일한 채널이다.
+            //
+            // 관문이 없으면 값도 없다 — 되읽을 것이 없는데 채널을 적으면 화면이
+            // 있지도 않은 확인을 준비하게 된다.
+            confirmVia = when {
+                verdict != Verdict.REQUIRE_CONFIRMATION -> null
+                effect.handsFree -> Modality.HAPTIC
+                else -> Modality.VISUAL
+            },
             auditRef = "au-$planId",
             // 형태를 바꿨든 아니든, 근거로 삼은 센싱은 모두 밝힌다
             sensing = request.facts.map {

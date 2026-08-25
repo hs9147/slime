@@ -530,4 +530,36 @@ class HtmlRendererTest {
         assertTrue("data-voice-phrase" !in html, html)
         assertTrue("voice-hint" !in html, html)
     }
+
+    // ── 고위험 확인 (§2.1·§2.4) ─────────────────────────────────
+
+    @Test
+    fun aSpokenHighRiskActionIsReadBackByVibration() {
+        // 음성으로 부른 것을 음성으로 되읽으면 오인식의 원인이 두 번 작동한다.
+        // 채널을 정하는 것은 계획이고, 화면은 그것을 실어 나른다.
+        val html = HtmlRenderer.render(plan(taskRisk = "high", facts = listOf(noHands)), interactive)
+        assertTrue("""data-confirm-via="haptic"""" in html, html)
+    }
+
+    @Test
+    fun aTappedHighRiskActionIsReadBackOnScreen() {
+        // 눌러서 실행했으면 화면으로 되읽어도 원인을 공유하지 않는다.
+        val html = HtmlRenderer.render(plan(taskRisk = "high"), interactive)
+        assertTrue("""data-confirm-via="visual"""" in html, html)
+    }
+
+    @Test
+    fun theConfirmGateGivesAWayToAnswerWithoutHands() {
+        // §2.4 — 진동은 절반만 닫는다. 응답할 낱말이 없으면 관문이 벽이 된다.
+        val html = HtmlRenderer.render(plan(taskRisk = "high", facts = listOf(noHands)), interactive)
+        assertTrue("「확인」" in html, html)
+        assertTrue("「취소」" in html, html)
+    }
+
+    @Test
+    fun aTappedConfirmGateDoesNotAskForWords() {
+        // 손을 쓸 수 있으면 버튼이 있다. 말할 낱말까지 적으면 화면이 시끄러워진다.
+        val html = HtmlRenderer.render(plan(taskRisk = "high"), interactive)
+        assertTrue("라고 말하세요" !in html, html)
+    }
 }

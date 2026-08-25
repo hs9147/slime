@@ -118,11 +118,25 @@ object HtmlRenderer {
         }
 
         if (needsConfirmation) {
+            // 확인을 어느 채널로 되읽는지는 **계획이 정한다** (`nontouch-input.md` §2.1).
+            // 손을 못 쓰는 계획이면 `haptic`이 오고, `Main.kt`가 그것을 보고 울린다 —
+            // 렌더러가 «음성이면 진동»을 스스로 정하면 그 규칙이 두 곳에 생긴다.
+            val channel = confirmChannelOf(plan)
+            val spoken = channel == "haptic"
             sb.append(
-                """<div class="confirm-banner" role="alertdialog" aria-label="확인 필요">""" +
+                """<div class="confirm-banner" role="alertdialog" aria-label="확인 필요" """ +
+                    """data-confirm-via="${esc(channel)}">""" +
                     """<span>이 변경에는 확인이 필요합니다</span>""" +
                     """<button class="confirm-apply" data-confirm>적용</button>""" +
-                    """<button class="confirm-dismiss" data-dismiss>유지</button></div>"""
+                    """<button class="confirm-dismiss" data-dismiss>유지</button>""" +
+                    // 손으로 누를 수 없는 사용자에게 버튼 둘만 주면 관문이 벽이 된다.
+                    // 부를 낱말은 실행 낱말과 겹치지 않아야 한다 — 겹치면 «적용»이
+                    // 다시 행동으로 읽힌다.
+                    (if (spoken) {
+                        """<p class="voice-hint" data-for="confirm">""" +
+                            """「$CONFIRM_PHRASE」 또는 「$DISMISS_PHRASE」라고 말하세요</p>"""
+                    } else "") +
+                    """</div>"""
             )
         }
         if (observing) {
@@ -381,6 +395,17 @@ object HtmlRenderer {
 
     private fun label(componentId: String): String = componentId.substringAfterLast('.')
 
+    /**
+     * 확인을 되읽을 채널. 고위험 행동이 실어 온 값을 그대로 쓴다.
+     *
+     * **렌더러가 정하지 않는다** — 정하면 같은 규칙이 플래너와 여기 두 곳에 생기고,
+     * `PlanGuard`가 막는 것(§2.1 위반)을 렌더러가 조용히 메우게 된다.
+     * 값이 없으면 `visual`이다: 확인 배너는 원래 보이는 것이다.
+     */
+    private fun confirmChannelOf(plan: JsonObject): String =
+        (plan["policyDecision"] as? JsonObject)?.str("confirmVia")?.takeIf { it.isNotEmpty() }
+            ?: "visual"
+
     private fun modalityLabel(modality: String): String = when (modality) {
         "speech" -> "음성으로"
         "audio" -> "소리로"
@@ -397,6 +422,16 @@ object HtmlRenderer {
 
     private fun JsonArray?.orEmpty(): List<kotlinx.serialization.json.JsonElement> =
         this ?: emptyList()
+
+    /**
+     * 고위험 확인의 응답 낱말.
+     *
+     * **행동 이름과 겹치면 안 된다** — 겹치면 «적용»이 확인이 아니라 행동으로 다시
+     * 읽힌다. 화면에 실제로 적어 두는 낱말이므로 렌더러와 `Main.kt`가 **같은 상수를
+     * 본다**: 두 벌이면 화면이 말한 낱말과 듣는 낱말이 갈리는 날이 온다.
+     */
+    const val CONFIRM_PHRASE = "확인"
+    const val DISMISS_PHRASE = "취소"
 
     private fun JsonObject.str(key: String): String =
         this[key]?.jsonPrimitive?.content ?: ""
