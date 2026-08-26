@@ -7,6 +7,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.w3c.dom.CustomEvent
+import org.w3c.dom.CustomEventInit
 import org.w3c.dom.HTMLElement
 import org.w3c.dom.HTMLInputElement
 import org.w3c.dom.HTMLTextAreaElement
@@ -861,8 +863,56 @@ private fun bindToggle(id: String, type: String, key: String) {
 private fun sessionToken(): String? =
     (window.asDynamic().__slimeToken as? String)?.takeIf { it.isNotBlank() }
 
+/**
+ * 로그인 셸을 그리고 **동작은 호스트에 넘긴다**.
+ *
+ * Firebase 로그인과 토큰 교환은 배포마다 상대가 다르다(발급자 주소·프로젝트).
+ * 렌더러가 그것을 알면 **번들이 배포에 묶인다** — `MenuShell`이 목록만 그리고
+ * 고른 것을 호스트가 Hub로 보내는 것과 같은 경계다.
+ *
+ * 호스트는 `slime.login` 이벤트를 받아 처리하고, 결과는
+ * `window.slimeLoginNotice(text, isError)`로 알린다.
+ */
+private fun renderLogin(registering: Boolean = false) {
+    val host = document.getElementById("app") as? HTMLElement ?: return
+    host.innerHTML = LoginShell.render(registering)
+
+    (document.getElementById("login-toggle") as? HTMLElement)?.addEventListener("click", {
+        renderLogin(!registering)
+    })
+    (document.getElementById("login-form") as? HTMLElement)?.addEventListener("submit", { event ->
+        event.preventDefault()
+        val email = (document.getElementById("login-email") as? HTMLInputElement)?.value.orEmpty()
+        val password = (document.getElementById("login-password") as? HTMLInputElement)?.value.orEmpty()
+        val detail = js("({})")
+        detail.email = email
+        detail.password = password
+        detail.registering = registering
+        // **비밀번호를 로그에 남기지 않는다.** `log()`를 부르지 않는 것이 그 자리다.
+        document.dispatchEvent(CustomEvent("slime.login", CustomEventInit(detail = detail)))
+    })
+
+    // 호스트가 진행 상태를 적을 자리. 셸을 다시 그리지 않고 문구만 바꾼다 —
+    // 다시 그리면 사용자가 입력하던 것이 사라진다.
+    window.asDynamic().slimeLoginNotice = { text: String, isError: Boolean ->
+        val notice = document.getElementById("login-notice") as? HTMLElement
+        if (notice != null) {
+            notice.textContent = text
+            notice.className = if (isError) "login-notice login-notice-error" else "login-notice"
+        }
+        Unit
+    }
+}
+
 fun main() {
     if (js("typeof document === 'undefined'") as Boolean) return
+
+    // **토큰이 없으면 채널을 열지 않는다.** 열어 봐야 `1008`로 닫히고, 그 자리에서
+    // 사용자가 할 수 있는 것이 없다 — 로그인 셸이 그 자리다(`I-1`).
+    if (sessionToken() == null) {
+        renderLogin()
+        return
+    }
 
     val scheme = if (window.location.protocol == "https:") "wss" else "ws"
     val ws = WebSocketChannel("$scheme://${window.location.host}/channel", ::sessionToken)
