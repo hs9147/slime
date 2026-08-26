@@ -173,6 +173,10 @@ object HtmlRenderer {
                     // 추정이 틀렸을 때 사용자에게 빈손을 주지 않기 위해서다. 대신 무엇이라
                     // 말하면 되는지를 함께 적고, 그 낱말이 곧 STT가 듣는 낱말이다.
                     val spoken = c.str("implementation") == "voiceCommand"
+                    // **이 행동은 호스트가 실행한다.** 왜인지는 모른다 — 자격이 필요한
+                    // 일일 수도 있고 배포마다 다르다. 렌더러가 아는 것은 «어디로
+                    // 보낼지»뿐이고, 그것이 `implementation`의 뜻이다("렌더러가 최종 결정").
+                    val hostAttr = if (c.str("implementation") == "hostAction") " data-host-action" else ""
                     val phraseAttr = if (spoken) """ data-voice-phrase="${esc(name)}"""" else ""
                     sb.append(
                         """<button class="semantic-action" data-component-id="${esc(id)}" """ +
@@ -182,7 +186,7 @@ object HtmlRenderer {
                             """data-target="${esc(c.str("targetSize").ifEmpty { "standard" })}" """ +
                             """aria-label="${esc(name)}"""" +
                             (describedBy?.let { """ title="${esc(it)}"""" } ?: "") +
-                            """$phraseAttr$disabledAttrs>${esc(name)}</button>"""
+                            """$phraseAttr$hostAttr$disabledAttrs>${esc(name)}</button>"""
                     )
                     if (spoken) {
                         sb.append(

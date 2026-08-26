@@ -9,19 +9,39 @@
       "type": "string",
       "pattern": "^slime\\.ui-intent/1\\.[0-9]+$"
     },
-    "proposalId": { "type": "string", "minLength": 1 },
-    "taskId": { "type": "string", "minLength": 1 },
+    "proposalId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "taskId": {
+      "type": "string",
+      "minLength": 1
+    },
     "agent": {
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1 },
-        "version": { "type": "string", "minLength": 1 },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
         "trustTier": {
           "type": "string",
-          "enum": ["system", "domain", "community"]
+          "enum": [
+            "system",
+            "domain",
+            "community"
+          ]
         }
       },
-      "required": ["id", "version", "trustTier"],
+      "required": [
+        "id",
+        "version",
+        "trustTier"
+      ],
       "additionalProperties": false
     },
     "semanticComponents": {
@@ -30,16 +50,39 @@
       "items": {
         "type": "object",
         "properties": {
-          "role": { "type": "string", "minLength": 1 },
-          "contentRef": { "$ref": "common.schema.json#/$defs/artifactRef" },
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "contentRef": {
+            "$ref": "common.schema.json#/$defs/artifactRef"
+          },
           "actions": {
             "type": "array",
-            "items": { "type": "string" }
+            "items": {
+              "type": "string"
+            }
           },
-          "risk": { "$ref": "common.schema.json#/$defs/riskLevel" },
-          "privacy": { "$ref": "common.schema.json#/$defs/privacyLevel" }
+          "risk": {
+            "$ref": "common.schema.json#/$defs/riskLevel"
+          },
+          "privacy": {
+            "$ref": "common.schema.json#/$defs/privacyLevel"
+          },
+          "compose": {
+            "enum": [
+              "persisted",
+              "notPersisted"
+            ],
+            "description": "이 조각이 사용자가 직접 쓰는 작성 영역임을 선언하고, 미전송 입력의 처리를 정한다. 작성 영역은 SemanticAction이 아니다 — 전송은 별도의 SemanticAction으로 분리한다. persisted는 서버가 24시간까지 보관한다는 뜻이므로, 개인 자료에는 notPersisted를 쓴다."
+          }
         },
-        "required": ["role", "contentRef", "risk", "privacy"],
+        "required": [
+          "role",
+          "contentRef",
+          "risk",
+          "privacy"
+        ],
         "additionalProperties": false
       }
     },
@@ -47,14 +90,20 @@
       "type": "object",
       "description": "선호일 뿐 구속력이 없다. 최종 결정은 Variant Planner와 Policy Engine이 한다.",
       "properties": {
-        "density": { "$ref": "common.schema.json#/$defs/density" },
+        "density": {
+          "$ref": "common.schema.json#/$defs/density"
+        },
         "modalities": {
           "type": "array",
-          "items": { "$ref": "common.schema.json#/$defs/modality" }
+          "items": {
+            "$ref": "common.schema.json#/$defs/modality"
+          }
         },
         "surfaces": {
           "type": "array",
-          "items": { "$ref": "common.schema.json#/$defs/surface" }
+          "items": {
+            "$ref": "common.schema.json#/$defs/surface"
+          }
         }
       },
       "additionalProperties": false
@@ -64,19 +113,37 @@
       "properties": {
         "mustShow": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": {
+            "type": "string"
+          }
         },
         "mustNotExpose": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": {
+            "type": "string"
+          }
         },
-        "requiresConfirmation": { "type": "boolean" }
+        "requiresConfirmation": {
+          "type": "boolean"
+        }
       },
       "additionalProperties": false
     },
-    "confidence": { "$ref": "common.schema.json#/$defs/confidence" },
-    "expiresAt": { "$ref": "common.schema.json#/$defs/timestamp" }
+    "confidence": {
+      "$ref": "common.schema.json#/$defs/confidence"
+    },
+    "expiresAt": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
   },
-  "required": ["specVersion", "proposalId", "taskId", "agent", "semanticComponents", "confidence", "expiresAt"],
+  "required": [
+    "specVersion",
+    "proposalId",
+    "taskId",
+    "agent",
+    "semanticComponents",
+    "confidence",
+    "expiresAt"
+  ],
   "additionalProperties": false
 }
