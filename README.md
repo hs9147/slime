@@ -50,10 +50,29 @@
 
 ```sh
 ./gradlew :renderer-web:jsBrowserDistribution   # 웹 산출물
-./gradlew :hub-dev:run                          # http://localhost:8080
+./gradlew :hub-dev:run \
+  -Dslime.webdist=renderer-web/build/dist/js/productionExecutable   # http://localhost:8080
 ```
 
 왼쪽 토글로 맥락을 흔들어 계획이 어떻게 바뀌는지 볼 수 있다. `-Dslime.port=`·`-Dslime.lease=`로 포트와 리스 길이를 바꾼다.
+
+> **`-Dslime.webdist=`를 빼면 페이지가 없다.** `run`에 기본값이 없어 정적 파일을 아예 팔지
+> 않는다 — **채널(`/channel`)은 살아 있고 페이지만 404다.** 하네스가 시작 로그에 경고를 남긴다.
+
+> ⚠️ **그리고 이대로 열면 «인증이 필요하다»에서 멈춘다.** 렌더러는 `6cd699c`부터
+> `window.__slimeToken`이 없으면 붙지 않는데, **`jsBrowserDistribution`이 내는
+> `index.html`은 그 값을 넣지 않는다.** 대역은 토큰을 **검사하지 않으므로**(`Main.kt` —
+> *"여기서 흉내 내면 대역이 진짜인 척하게 된다"*) 아무 문자열이나 넣으면 된다.
+> `e2e/channel.mjs`가 `addInitScript`로 `'e2e.dev.token'`을 넣는 것이 그것이다.
+>
+> 브라우저로 직접 보려면 산출물을 복사해 `index.html`의 `renderer-web.js` 앞에 한 줄을 넣고
+> 그 디렉터리를 `-Dslime.webdist=`로 준다.
+>
+> ```html
+> <script>window.__slimeToken = "hub-dev.local.token";</script>
+> ```
+>
+> **`society` Hub는 다르다** — 발급자가 서명하고 `sub`가 Directory에 연결된 토큰을 요구한다.
 
 ## 검증
 
