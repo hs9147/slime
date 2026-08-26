@@ -401,3 +401,18 @@
 /* 색만으로 가르지 않는다 — 셸이 `role="alert"`를 함께 붙인다. */
 .login-notice { min-height: 1.2em; margin: .75rem 0 0; font-size: .78rem; color: var(--slime-fg-muted); }
 .login-notice-error { color: var(--slime-danger, #b00); }
+
+/* 화면 읽기에만 들리는 알림. **`display:none`이 아니다** — 그러면 읽히지도 않는다.
+   조각 사이를 오갈 때 «몇 번째»를 말하는 자리이고, 시각 화면은 초점 이동으로
+   그것을 이미 보인다. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

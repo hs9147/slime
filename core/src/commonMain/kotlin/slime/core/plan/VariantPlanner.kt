@@ -308,6 +308,10 @@ class VariantPlanner(
         // 손을 쓸 수 없으면 행동은 눌리는 것이 아니라 **불리는 것**이다 (`nontouch-input.md`).
         // 계약이 `implementation`을 자유 문자열로 두었으므로 어휘를 늘리지 않고 값만 바꾼다.
         val actionImpl = if (handsFree) "voiceCommand" else "button"
+
+        // 제안자가 실행할 수 없다고 말한 조각은 표면으로 넘긴다. **손이 자유로운지와
+        // 무관하다** — 목소리로 부르든 눌러서 부르든 실행하는 주체는 그대로다
+        fun implFor(c: ProposalComponent): String = if (c.byHost) "hostAction" else actionImpl
         // 에이전트가 늘어도 손목이 넓어지지는 않는다. 표면이 감당할 만큼만 싣되,
         // 무엇을 남길지는 지금 하려는 일이 정한다.
         val ordered = prioritize(proposal.components, activeNode)
@@ -389,7 +393,7 @@ class VariantPlanner(
                 components += PlanComponent(
                     componentId = "${c.role}.$action",
                     pattern = "SemanticAction",
-                    implementation = actionImpl,
+                    implementation = implFor(c),
                     actionId = "act.$action",
                     targetSize = targetSize,
                     risk = c.risk,

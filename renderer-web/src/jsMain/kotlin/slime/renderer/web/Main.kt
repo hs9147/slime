@@ -2,6 +2,7 @@ package slime.renderer.web
 
 import kotlinx.browser.document
 import kotlinx.browser.window
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -220,6 +221,23 @@ private fun adoptComposeField(app: HTMLElement) {
  * 고른 칸은 Hub로 보낸다. 목록만 그리고 고르면 아무 일도 안 일어나면
  * 그것은 메뉴가 아니라 **메뉴 그림**이다.
  */
+/**
+ * 방이 골라졌음을 **호스트에 알린다** — `slime.login`과 대칭인 이음매.
+ *
+ * **내용을 해석하지 않는다.** 목록 항목을 그대로 넘기고, 그 안에 무엇이 있는지는
+ * Hub와 호스트 사이의 일이다. 여기서 칸을 골라 넘기면 **렌더러가 배포의 어휘를
+ * 알게 되고**, 그것은 `login-host.js`를 번들 밖에 둔 이유와 정면으로 어긋난다.
+ */
+private fun notifySelected(channelId: String) {
+    val channel = ClientState.channels?.get("channels")?.let { it as? JsonArray }
+        ?.firstOrNull { (it as? JsonObject)?.str("channelId") == channelId }
+    val detail = js("({})")
+    detail.channelId = channelId
+    // 목록 항목이 있으면 통째로 싣는다. 없으면 id만으로도 호스트가 할 일이 있다
+    if (channel != null) detail.channel = JSON.parse<Any>(channel.toString())
+    document.dispatchEvent(CustomEvent("slime.channel.selected", CustomEventInit(detail = detail)))
+}
+
 private fun renderMenu() {
     val host = document.getElementById("menu") as? HTMLElement ?: return
     host.innerHTML = MenuShell.render(ClientState.channels)
@@ -240,6 +258,16 @@ private fun renderMenu() {
                     put("surface", JsonPrimitive("web"))
                 },
             )
+            // **호스트에게도 알린다.** `slime.login`과 같은 이음매다.
+            //
+            // 배포에 따라 방을 여는 데 **그 상대의 자격**이 필요할 수 있고, 그것을
+            // 어디서 어떻게 얻는지는 배포의 문제다 — 렌더러가 알 일이 아니다.
+            // 호스트가 이 자리에서 끼어들어 Hub에 따로 건넨다.
+            //
+            // **목록 항목을 그대로 실어 보낸다.** 렌더러는 `channelId`·`label`·
+            // `kind`만 읽지만 Hub는 더 실을 수 있고, **모르는 칸을 여기서 잘라내면
+            // 호스트가 그것을 못 본다.** 무엇이 실렸는지는 그 둘 사이의 일이다.
+            notifySelected(id)
         })
     }
 }
@@ -255,6 +283,53 @@ private fun renderWatch() {
     // 전환 이름은 문서 전체에서 유일해야 한다 — 같은 컴포넌트가 두 면에 있으므로
     // 면마다 다른 접두를 쓴다. 겹치면 브라우저가 전환 자체를 건너뛴다.
     nameForMorph(pane, "w-")
+}
+
+/**
+ * **조각 단위 이동** — slime이 하는 일이 이것이다.
+ *
+ * 계획은 조각의 묶음이고, 각 조각은 그 자체로 읽을 수 있는 하나다(`role="region"`).
+ * 화면은 묶음을 한꺼번에 보이지만, **읽는 사람은 하나씩 지나간다** — 그 이동을
+ * 표면이 제공하지 않으면 긴 계획에서 길을 잃고, 화면 읽기 사용자는 지역 사이를
+ * 오갈 방법이 없다.
+ *
+ * **밀도로 접는 것과 다른 축이다.** 밀도는 *무엇을 보일지*를 계획이 정하는 것이고,
+ * 이동은 *보인 것들 사이를 어떻게 지나갈지*를 사람이 정하는 것이다. 그래서 이것은
+ * 계획에 묻지 않는다 — 계획을 바꾸지 않기 때문이다.
+ *
+ * `Alt+↓`·`Alt+↑`로 옮긴다. 맨 끝에서 멈춘다 — **되감으면 처음인지 끝인지 모른다.**
+ */
+private fun browseComponents(app: HTMLElement, forward: Boolean) {
+    val items = app.querySelectorAll("[data-component-id]").asList()
+        .mapNotNull { it as? HTMLElement }
+        .filterNot { it.hasAttribute("disabled") }
+    if (items.isEmpty()) return
+
+    val current = items.indexOfFirst { it.contains(document.activeElement) || it == document.activeElement }
+    val next = when {
+        current < 0 -> 0
+        forward -> minOf(current + 1, items.size - 1)
+        else -> maxOf(current - 1, 0)
+    }
+    val target = items[next]
+    target.focus()
+    // **어디쯤인지 말한다.** 화면으로는 보이지만 화면 읽기에는 «몇 번째»가 없다.
+    // `aria-label`을 고치지 않고 따로 알린다 — 이름을 바꾸면 그 조각이 다른 것이 된다
+    announce("${target.getAttribute("aria-label") ?: "조각"} · ${next + 1} / ${items.size}")
+}
+
+/** 화면 읽기에만 들리는 알림. 시각 화면은 이미 초점 이동으로 그것을 보인다. */
+private fun announce(text: String) {
+    val live = document.getElementById("browse-live") as? HTMLElement ?: run {
+        val created = document.createElement("p") as HTMLElement
+        created.id = "browse-live"
+        created.className = "sr-only"
+        created.setAttribute("role", "status")
+        created.setAttribute("aria-live", "polite")
+        document.body?.appendChild(created)
+        created
+    }
+    live.textContent = text
 }
 
 /** 자동 적응이 키보드 사용자의 자리를 빼앗지 않게 한다 (HIG §10). */
@@ -281,10 +356,37 @@ private fun restoreFocus(app: HTMLElement, previousFocus: String?) {
 }
 
 private fun wire(app: HTMLElement) {
+    // **조각 사이를 오간다.** `Alt`를 함께 요구하는 것은 작성 영역 때문이다 —
+    // 맨 화살표를 잡으면 글을 쓰다가 커서를 움직일 수 없다.
+    app.addEventListener("keydown", { event ->
+        val key = event.asDynamic().key as? String
+        val alt = event.asDynamic().altKey as? Boolean ?: false
+        if (alt && (key == "ArrowDown" || key == "ArrowUp")) {
+            event.preventDefault()
+            browseComponents(app, key == "ArrowDown")
+        }
+    })
+
     app.querySelectorAll(".semantic-action").asList().forEach { node ->
         (node as HTMLElement).addEventListener("click", {
             val actionId = node.getAttribute("data-action-id") ?: return@addEventListener
             log("행동 실행: $actionId")
+            // **호스트가 실행하는 행동은 Hub로 보내지 않는다.** 계획이 그렇게 말했고
+            // (`implementation: hostAction`), 렌더러는 왜인지 모른 채 자리만 옮긴다 —
+            // `slime.login`이 호스트로 가는 것과 같은 층이다.
+            //
+            // **작성 영역의 값을 함께 싣는다.** 그것이 없으면 호스트가 화면을 뒤져야
+            // 하고, 그러면 마크업에 기대는 결합이 생긴다.
+            if (node.hasAttribute("data-host-action")) {
+                val detail = js("({})")
+                detail.actionId = actionId
+                detail.componentId = node.getAttribute("data-component-id")
+                detail.value = (app.querySelector(".compose-field") as? HTMLTextAreaElement)?.value
+                document.dispatchEvent(
+                    CustomEvent("slime.host.action", CustomEventInit(detail = detail)),
+                )
+                return@addEventListener
+            }
             // 보낸 글은 더 이상 초안이 아니다 — 로컬 사본도 함께 비운다
             if (actionId == "act.send") {
                 ClientState.draftText = null
