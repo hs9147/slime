@@ -20,6 +20,18 @@ data class IntentProposal(
     val expiresAt: String,
 )
 
+/**
+ * 삽입할 화면 조각의 자리.
+ *
+ * **높이를 선언으로 받는 이유** — 교차 오리진 프레임은 자기 높이를 부모에게 알릴 수
+ * 없다. `postMessage` 왕복을 만들면 에이전트가 그 규약까지 구현해야 하고, 그것은
+ * «있는 웹사이트를 그대로 쓴다»는 이 기능의 이유와 어긋난다.
+ */
+data class EmbedSurface(
+    val url: String,
+    val height: Int? = null,
+)
+
 data class ProposalComponent(
     val role: String,
     val contentRef: String,
@@ -61,6 +73,15 @@ data class ProposalComponent(
      * 모른다.** 아는 것은 «어디로 보낼지»뿐이다.
      */
     val byHost: Boolean = false,
+    /**
+     * 이 조각을 **에이전트 자신의 화면 조각으로** 보일 수 있다는 선언.
+     *
+     * **«보인다»가 아니라 «보일 수 있다»다.** 그 안은 계획이 통제하지 못한다 —
+     * 밀도 적응도, 가림도, 음성 대체도, 확인 관문도 적용되지 않는다. 그래서
+     * **들일지는 계획이 정한다**: 웹에서만 들이고 워치·글래스에서는 무시하고
+     * 글로 보인다. 안을 통제하지 못하니 **들일지 말지를** 통제한다.
+     */
+    val embed: EmbedSurface? = null,
     /**
      * 이 조각이 섬기는 작업 단계(Task Graph 노드).
      *
@@ -207,6 +228,13 @@ data class PlanComponent(
     val implementation: String? = null,
     /** 작성 영역의 미전송 입력 처리. implementation=composeField이면 반드시 있다. */
     val draft: DraftPolicy? = null,
+    /**
+     * `implementation=embeddedSurface`일 때 들일 자리. 그 밖에는 없다.
+     *
+     * **계획이 «들이기로 정한 것»만 여기 실린다** — 제안에 선언이 있어도 표면이
+     * 맞지 않으면 싣지 않는다. 그래야 렌더러가 «있으면 들인다»로 단순해진다.
+     */
+    val embed: EmbedSurface? = null,
     val actionId: String? = null,
     /** 조작 목표의 최소 크기. 상황이 정밀도를 깎았을 때만 STANDARD 밖으로 나간다. */
     val targetSize: TargetSize? = null,

@@ -79,6 +79,25 @@
           "byHost": {
             "type": "boolean",
             "description": "이 조각의 행동을 제안자가 실행할 수 없다는 선언. 배포 표면(호스트)이 대신 실행한다 — 자격이 필요한 일이 그 예다. 렌더러는 왜인지 모른 채 자리만 옮긴다. 기본은 false."
+          },
+          "embed": {
+            "type": "object",
+            "description": "이 조각을 에이전트 자신의 화면 조각으로 보일 수 있다는 선언. **계획이 들일지 정한다** — 그 안은 계획이 통제하지 못하므로(밀도·가림·음성 대체·확인 관문이 적용되지 않는다) 웹 표면에서만 들이고, 그 밖에서는 이 선언을 무시하고 글로 보인다.",
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "삽입할 절대 주소. 반드시 다른 오리진이어야 한다 — 같은 오리진을 sandbox allow-scripts와 함께 들이면 프레임이 부모로 빠져나온다."
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "픽셀 높이. 교차 오리진 프레임은 자기 높이를 부모에게 알릴 수 없으므로 선언한다."
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [

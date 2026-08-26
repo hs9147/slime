@@ -1,6 +1,7 @@
 package slime.core.plan
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.intOrNull
 import slime.core.continuity.DraftPolicy
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -144,6 +145,15 @@ object PlanRequestJson {
             // 영역을 열면 **보관 여부를 아무도 말하지 않은 입력칸**이 생긴다
             compose = DraftPolicy.from(obj.strOrNull("compose")),
             byHost = obj["byHost"]?.let { (it as? JsonPrimitive)?.booleanOrNull } ?: false,
+            // **주소가 없으면 선언이 없는 것으로 본다.** 반쪽 선언을 «들일 수 있다»로
+            // 읽으면 프레임이 빈 화면을 띄우고, 그 빈칸이 무엇인지 아무도 말하지 않는다
+            embed = (obj["embed"] as? JsonObject)?.let { e ->
+                val url = e.strOrNull("url") ?: return@let null
+                EmbedSurface(
+                    url = url,
+                    height = (e["height"] as? JsonPrimitive)?.intOrNull,
+                )
+            },
             label = mine?.strOrNull("name"),
             // **한 줄 요약은 어느 밀도에서든 보인다**(`ProposalComponent.summary`) —
             // 그래서 조각이 **무엇을 말하는지**가 워치에서도 남는다

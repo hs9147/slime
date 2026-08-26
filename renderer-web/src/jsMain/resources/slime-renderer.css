@@ -416,3 +416,13 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* 에이전트 자신의 화면 조각. **테두리를 남긴다** — 어디부터가 남의 화면인지
+   보이지 않으면 사용자가 이 앱의 일부로 읽는다. */
+.embedded-surface .embedded-frame {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--slime-border, #ccc);
+  border-radius: 4px;
+  background: #fff;
+}

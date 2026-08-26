@@ -13,20 +13,31 @@
       "type": "string",
       "pattern": "^up-[A-Za-z0-9._-]+$"
     },
-    "taskId": { "type": "string", "minLength": 1 },
+    "taskId": {
+      "type": "string",
+      "minLength": 1
+    },
     "basedOn": {
       "type": "object",
       "properties": {
-        "stateVersion": { "$ref": "common.schema.json#/$defs/stateVersion" },
+        "stateVersion": {
+          "$ref": "common.schema.json#/$defs/stateVersion"
+        },
         "contextFacts": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": {
+            "type": "string"
+          }
         }
       },
-      "required": ["stateVersion"],
+      "required": [
+        "stateVersion"
+      ],
       "additionalProperties": false
     },
-    "target": { "$ref": "common.schema.json#/$defs/deviceRef" },
+    "target": {
+      "$ref": "common.schema.json#/$defs/deviceRef"
+    },
     "modality": {
       "$ref": "common.schema.json#/$defs/modality",
       "description": "주 전달 수단. 시각이 아니어도 시각 표현(components의 text)은 함께 유지한다."
@@ -34,25 +45,36 @@
     "components": {
       "type": "array",
       "minItems": 1,
-      "items": { "$ref": "#/$defs/planComponent" }
+      "items": {
+        "$ref": "#/$defs/planComponent"
+      }
     },
     "adaptation": {
       "type": "object",
       "properties": {
-        "trigger": { "type": "string", "minLength": 1 },
+        "trigger": {
+          "type": "string",
+          "minLength": 1
+        },
         "explanation": {
           "type": "string",
           "minLength": 1,
           "description": "사용자에게 표시되는 변경 이유. 모든 자동 적응에 필수."
         },
-        "revertToken": { "$ref": "common.schema.json#/$defs/snapshotRef" },
+        "revertToken": {
+          "$ref": "common.schema.json#/$defs/snapshotRef"
+        },
         "minHoldMs": {
           "type": "integer",
           "minimum": 0,
           "description": "적응 후 최소 유지 시간(히스테리시스)."
         }
       },
-      "required": ["trigger", "explanation", "revertToken"],
+      "required": [
+        "trigger",
+        "explanation",
+        "revertToken"
+      ],
       "additionalProperties": false
     },
     "sensing": {
@@ -61,67 +83,121 @@
       "items": {
         "type": "object",
         "properties": {
-          "kind": { "type": "string", "minLength": 1 },
-          "sensitivity": { "$ref": "common.schema.json#/$defs/sensitivity" },
-          "sources": { "type": "array", "items": { "type": "string" } }
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sensitivity": {
+            "$ref": "common.schema.json#/$defs/sensitivity"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
         },
-        "required": ["kind", "sensitivity"],
+        "required": [
+          "kind",
+          "sensitivity"
+        ],
         "additionalProperties": false
       }
     },
     "policyDecision": {
       "type": "object",
       "properties": {
-        "gateVersion": { "type": "string", "minLength": 1 },
+        "gateVersion": {
+          "type": "string",
+          "minLength": 1
+        },
         "verdict": {
           "type": "string",
-          "enum": ["allow", "requireConfirmation"],
+          "enum": [
+            "allow",
+            "requireConfirmation"
+          ],
           "description": "deny된 Plan은 렌더러에 전달되지 않으므로 여기에는 나타날 수 없다."
         },
         "confirmVia": {
           "$ref": "common.schema.json#/$defs/modality",
           "description": "확인 관문을 어느 채널로 되읽는가. verdict=requireConfirmation일 때만 뜻이 있다. 확인 수단이 실행 수단과 같으면 확인이 아니다 — 음성으로 오인식된 명령을 음성으로 되읽으면 소음·억양·동음이의라는 같은 원인이 확인 단계에서도 작동한다. 되읽기 채널이지 응답 채널이 아니다."
         },
-        "auditRef": { "type": "string", "minLength": 1 }
+        "auditRef": {
+          "type": "string",
+          "minLength": 1
+        }
       },
-      "required": ["gateVersion", "verdict", "auditRef"],
+      "required": [
+        "gateVersion",
+        "verdict",
+        "auditRef"
+      ],
       "additionalProperties": false
     }
   },
-  "required": ["specVersion", "planId", "taskId", "basedOn", "target", "components", "adaptation", "policyDecision"],
+  "required": [
+    "specVersion",
+    "planId",
+    "taskId",
+    "basedOn",
+    "target",
+    "components",
+    "adaptation",
+    "policyDecision"
+  ],
   "additionalProperties": false,
   "$defs": {
     "planComponent": {
       "type": "object",
       "properties": {
-        "componentId": { "type": "string", "minLength": 1 },
-        "pattern": { "$ref": "common.schema.json#/$defs/componentPattern" },
-        "density": { "$ref": "common.schema.json#/$defs/density" },
+        "componentId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pattern": {
+          "$ref": "common.schema.json#/$defs/componentPattern"
+        },
+        "density": {
+          "$ref": "common.schema.json#/$defs/density"
+        },
         "implementation": {
           "type": "string",
           "description": "구현체 힌트 (button, voiceCommand, tile, composeField 등). 렌더러가 최종 결정."
         },
         "draft": {
           "type": "string",
-          "enum": ["persisted", "notPersisted"],
+          "enum": [
+            "persisted",
+            "notPersisted"
+          ],
           "description": "작성 영역(implementation=composeField)의 미전송 입력 처리. persisted면 체크포인트를 Hub로 올려 리스 만료 후 복구하고, notPersisted면 보관하지 않으므로 만료가 곧 유실이다. 작성 영역에는 필수 — 렌더러가 짐작하면 없는 안전을 약속하게 된다."
         },
         "actionId": {
           "type": "string",
           "description": "SemanticAction인 경우 동작 ID. 위험 등급과 함께 불변."
         },
-        "risk": { "$ref": "common.schema.json#/$defs/riskLevel" },
+        "risk": {
+          "$ref": "common.schema.json#/$defs/riskLevel"
+        },
         "targetSize": {
           "type": "string",
-          "enum": ["standard", "large"],
+          "enum": [
+            "standard",
+            "large"
+          ],
           "description": "조작 목표의 최소 크기 등급. 상황이 입력 정밀도를 깎았을 때(걷는 중, 한 손, 화면을 볼 수 없음) large가 된다. 실제 치수는 렌더러가 표면에 맞게 정한다."
         },
         "sourceAgent": {
           "type": "string",
           "description": "이 조각을 낸 에이전트. 있으면 confidence 또는 factual 중 하나가 반드시 있어야 하고(추정에는 신뢰 표기), agentTier와 bearingParty가 반드시 있어야 한다(K-1·G-8). 에이전트가 자기 등급을 선언하지 않는다 — 이 값들은 Hub가 붙인다."
         },
-        "agentTier": { "$ref": "#/$defs/agentTier" },
-        "bearingParty": { "$ref": "#/$defs/bearingParty" },
+        "agentTier": {
+          "$ref": "#/$defs/agentTier"
+        },
+        "bearingParty": {
+          "$ref": "#/$defs/bearingParty"
+        },
         "factual": {
           "type": "boolean",
           "description": "확정 사실 선언. 시스템 공지처럼 추정이 아닌 내용에 쓰며, 신뢰 표기 요구를 면제한다."
@@ -129,7 +205,9 @@
         "text": {
           "type": "array",
           "description": "표시할 실제 텍스트. PrivacyVeil 컴포넌트에는 실어 보내지 않는다.",
-          "items": { "type": "string" }
+          "items": {
+            "type": "string"
+          }
         },
         "confidence": {
           "$ref": "common.schema.json#/$defs/confidence",
@@ -139,14 +217,41 @@
           "type": "object",
           "description": "표현 형태와 분리된 의미 정보. 렌더러는 이를 보조 기술에 전달한다.",
           "properties": {
-            "name": { "type": "string", "minLength": 1 },
-            "description": { "type": "string" }
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": {
+              "type": "string"
+            }
           },
-          "required": ["name"],
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "embed": {
+          "type": "object",
+          "description": "implementation=embeddedSurface 일 때 들일 자리. 계획이 «들이기로 정한 것»만 실린다 — 제안에 선언이 있어도 표면이 맞지 않으면 싣지 않는다. 이 조각 안은 계획이 통제하지 못한다: 밀도·가림·음성 대체·확인 관문이 적용되지 않고 density·targetSize 는 무의미하다.",
+          "properties": {
+            "url": {
+              "type": "string"
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "url"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["componentId", "pattern"],
+      "required": [
+        "componentId",
+        "pattern"
+      ],
       "additionalProperties": false
     },
     "agentTier": {
@@ -155,7 +260,10 @@
       "properties": {
         "value": {
           "type": "string",
-          "enum": ["registered", "certified"],
+          "enum": [
+            "registered",
+            "certified"
+          ],
           "description": "ANS tier. 계약은 계약의 말만 나른다 (V-1) — 화면에 나갈 한글 이름은 label에 있다. society의 trustTier(domain·community)는 방 입장 기준이지 화면 어휘가 아니므로 여기 오지 않는다."
         },
         "label": {
@@ -168,21 +276,31 @@
           "description": "이 등급을 판정한 시점. 계획이 만들어진 뒤 한참 있다가 읽히는 표면(손목 등)에서 사용자가 언제 기준의 값인지 알 수 있어야 한다."
         }
       },
-      "required": ["value", "label", "evaluatedAt"],
+      "required": [
+        "value",
+        "label",
+        "evaluatedAt"
+      ],
       "additionalProperties": false
     },
     "bearingParty": {
       "type": "object",
       "description": "이 조각의 비용을 지는 파티 (G-8). society가 채널의 파티 → 명시 선언 → 솔로 파티 순으로 정해 실어 보낸다. 공인 축과 과금 축은 따로 움직이므로 등급 하나가 이것을 덮지 않는다.",
       "properties": {
-        "partyId": { "type": "string", "minLength": 1 },
+        "partyId": {
+          "type": "string",
+          "minLength": 1
+        },
         "label": {
           "type": "string",
           "minLength": 1,
           "description": "화면에 그대로 나가는 파티 이름. agentTier.label과 같은 이유로 렌더러가 만들지 않는다."
         }
       },
-      "required": ["partyId", "label"],
+      "required": [
+        "partyId",
+        "label"
+      ],
       "additionalProperties": false
     }
   }

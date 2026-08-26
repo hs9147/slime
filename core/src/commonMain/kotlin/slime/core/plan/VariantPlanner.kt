@@ -335,12 +335,26 @@ class VariantPlanner(
             }
             // 가린 컴포넌트에는 내용을 아예 싣지 않는다 — 숨기는 게 아니라 보내지 않는 것이다
             val inlineDetails = !hide && density != Density.SUMMARY
+
+            // **들일지는 여기서 정한다.** 프레임 안은 계획이 통제하지 못한다 —
+            // 밀도도 가림도 음성 대체도 그 안에서 멈춘다. 안을 통제하지 못하니
+            // **들일지 말지를** 통제한다.
+            //
+            // 웹에서만 들인다. 워치·글래스에 웹페이지를 띄우면 **화면이 통째로
+            // 어긋나고**, 그것은 이 축이 막으려던 바로 그것이다. 가려야 하는 조각도
+            // 들이지 않는다 — 프레임 안을 가릴 방법이 없다.
+            val embedding = c.embed != null && surface == "web" && !hide && !composing
             components += PlanComponent(
                 componentId = c.role,
                 pattern = contentPattern,
                 density = density,
-                implementation = if (composing) "composeField" else null,
+                implementation = when {
+                    composing -> "composeField"
+                    embedding -> "embeddedSurface"
+                    else -> null
+                },
                 draft = if (composing) c.compose else null,
+                embed = if (embedding) c.embed else null,
                 sourceAgent = c.sourceAgent,
                 // 등급과 부담 파티는 조회의 산출이지 제안의 내용이 아니다 — 에이전트가
                 // 실어 보낸 값을 그대로 쓰면 자기 등급을 자기가 선언하는 것이 된다.

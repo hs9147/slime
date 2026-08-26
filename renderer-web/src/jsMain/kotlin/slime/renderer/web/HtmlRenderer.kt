@@ -160,6 +160,13 @@ object HtmlRenderer {
                 .mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }
             // 작성 영역은 패턴이 아니라 구현체 힌트로 갈린다 — 같은 Detail이라도
             // 사용자가 쓰는 자리이면 읽는 자리와 다르게 그려야 한다.
+            // 에이전트 자신의 화면 조각. **계획이 «들이기로 정한 것»만 온다** —
+            // 표면이 맞는지는 계획기가 이미 보았으므로 여기서는 «있으면 들인다»다.
+            val embed = c["embed"] as? JsonObject
+            if (c.str("implementation") == "embeddedSurface" && embed != null) {
+                sb.append(embeddedArea(c, name, describedBy, text, embed))
+                continue
+            }
             if (c.str("implementation") == "composeField") {
                 sb.append(composeArea(c, name, describedBy, text, actionsDisabled))
                 sb.append(attributionLine(c))
@@ -312,6 +319,41 @@ object HtmlRenderer {
      * `data-component-id`는 textarea에만 둔다. 이 자리에서 사용자의 위치는 감싼 영역이
      * 아니라 입력란 자체이므로, 초점 복귀가 입력란으로 가야 한다.
      */
+    /**
+     * 에이전트 자신의 화면 조각을 들인다.
+     *
+     * **`allow-scripts`와 `allow-same-origin`을 함께 준다.** 이 둘의 조합이 위험한
+     * 것은 **같은 오리진**을 들일 때다 — 그때 프레임이 부모의 오리진으로 빠져나온다.
+     * 여기 들어가는 것은 항상 다른 오리진(에이전트의 것)이라 그 경로가 없고, 둘 다
+     * 없으면 화면이 돌지 않거나(스크립트) 자기 API도 못 부른다(불투명 오리진).
+     *
+     * **글을 함께 남긴다.** 프레임이 막히거나 늦으면 화면에 빈칸만 남는데, 그때
+     * 무엇이 있어야 했는지를 아무도 말하지 않는다. 계획이 실어 보낸 글이 그 자리다.
+     *
+     * **높이는 계획이 말한 것을 쓴다.** 교차 오리진 프레임은 자기 높이를 부모에게
+     * 알릴 수 없다.
+     */
+    private fun embeddedArea(
+        c: JsonObject,
+        name: String,
+        describedBy: String?,
+        text: List<String>,
+        embed: JsonObject,
+    ): String {
+        val id = c.str("componentId")
+        val height = runCatching { embed["height"]?.jsonPrimitive?.content?.toIntOrNull() }.getOrNull() ?: 480
+        return """<section class="pattern-detail embedded-surface" role="region" """ +
+            """aria-label="${esc(name)}" data-component-id="${esc(id)}">""" +
+            """<h3>${esc(name)}</h3>""" +
+            (describedBy?.let { """<p class="a11y-description">${esc(it)}</p>""" } ?: "") +
+            text.joinToString("") { """<p class="content-line">${esc(it)}</p>""" } +
+            """<iframe class="embedded-frame" src="${esc(embed.str("url"))}" """ +
+            """height="$height" title="${esc(name)}" loading="lazy" """ +
+            """referrerpolicy="no-referrer" """ +
+            """sandbox="allow-scripts allow-same-origin allow-forms"></iframe>""" +
+            """</section>"""
+    }
+
     private fun composeArea(
         component: JsonObject,
         name: String,
