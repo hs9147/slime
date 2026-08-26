@@ -2,6 +2,7 @@ package slime.renderer.web
 
 import kotlinx.browser.document
 import kotlinx.browser.window
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -220,6 +221,23 @@ private fun adoptComposeField(app: HTMLElement) {
  * 고른 칸은 Hub로 보낸다. 목록만 그리고 고르면 아무 일도 안 일어나면
  * 그것은 메뉴가 아니라 **메뉴 그림**이다.
  */
+/**
+ * 방이 골라졌음을 **호스트에 알린다** — `slime.login`과 대칭인 이음매.
+ *
+ * **내용을 해석하지 않는다.** 목록 항목을 그대로 넘기고, 그 안에 무엇이 있는지는
+ * Hub와 호스트 사이의 일이다. 여기서 칸을 골라 넘기면 **렌더러가 배포의 어휘를
+ * 알게 되고**, 그것은 `login-host.js`를 번들 밖에 둔 이유와 정면으로 어긋난다.
+ */
+private fun notifySelected(channelId: String) {
+    val channel = ClientState.channels?.get("channels")?.let { it as? JsonArray }
+        ?.firstOrNull { (it as? JsonObject)?.str("channelId") == channelId }
+    val detail = js("({})")
+    detail.channelId = channelId
+    // 목록 항목이 있으면 통째로 싣는다. 없으면 id만으로도 호스트가 할 일이 있다
+    if (channel != null) detail.channel = JSON.parse<Any>(channel.toString())
+    document.dispatchEvent(CustomEvent("slime.channel.selected", CustomEventInit(detail = detail)))
+}
+
 private fun renderMenu() {
     val host = document.getElementById("menu") as? HTMLElement ?: return
     host.innerHTML = MenuShell.render(ClientState.channels)
@@ -240,6 +258,16 @@ private fun renderMenu() {
                     put("surface", JsonPrimitive("web"))
                 },
             )
+            // **호스트에게도 알린다.** `slime.login`과 같은 이음매다.
+            //
+            // 배포에 따라 방을 여는 데 **그 상대의 자격**이 필요할 수 있고, 그것을
+            // 어디서 어떻게 얻는지는 배포의 문제다 — 렌더러가 알 일이 아니다.
+            // 호스트가 이 자리에서 끼어들어 Hub에 따로 건넨다.
+            //
+            // **목록 항목을 그대로 실어 보낸다.** 렌더러는 `channelId`·`label`·
+            // `kind`만 읽지만 Hub는 더 실을 수 있고, **모르는 칸을 여기서 잘라내면
+            // 호스트가 그것을 못 본다.** 무엇이 실렸는지는 그 둘 사이의 일이다.
+            notifySelected(id)
         })
     }
 }
