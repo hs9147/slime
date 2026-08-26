@@ -143,6 +143,7 @@ object PlanRequestJson {
             // `from`이 모르는 낱말도 `null`로 떨어뜨린다 — 지어낸 정책으로 작성
             // 영역을 열면 **보관 여부를 아무도 말하지 않은 입력칸**이 생긴다
             compose = DraftPolicy.from(obj.strOrNull("compose")),
+            byHost = obj["byHost"]?.let { (it as? JsonPrimitive)?.booleanOrNull } ?: false,
             label = mine?.strOrNull("name"),
             // **한 줄 요약은 어느 밀도에서든 보인다**(`ProposalComponent.summary`) —
             // 그래서 조각이 **무엇을 말하는지**가 워치에서도 남는다

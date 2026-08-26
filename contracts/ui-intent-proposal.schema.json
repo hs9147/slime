@@ -75,6 +75,10 @@
               "notPersisted"
             ],
             "description": "이 조각이 사용자가 직접 쓰는 작성 영역임을 선언하고, 미전송 입력의 처리를 정한다. 작성 영역은 SemanticAction이 아니다 — 전송은 별도의 SemanticAction으로 분리한다. persisted는 서버가 24시간까지 보관한다는 뜻이므로, 개인 자료에는 notPersisted를 쓴다."
+          },
+          "byHost": {
+            "type": "boolean",
+            "description": "이 조각의 행동을 제안자가 실행할 수 없다는 선언. 배포 표면(호스트)이 대신 실행한다 — 자격이 필요한 일이 그 예다. 렌더러는 왜인지 모른 채 자리만 옮긴다. 기본은 false."
           }
         },
         "required": [
