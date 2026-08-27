@@ -426,6 +426,12 @@
   margin-top: .6rem; padding: 0; border: 0; background: none; cursor: pointer;
   color: var(--slime-fg-muted); font-size: .76rem; text-decoration: underline;
 }
+/* 재설정은 **덜 눈에 띈다.** 등록과 나란히 두면 «둘 중 무엇을 눌러야 하는지»가
+   생긴다 — 흔한 길은 하나이고 이것은 막혔을 때의 길이다. */
+.login-forgot {
+  display: block; margin-top: .35rem; padding: 0; border: 0; background: none; cursor: pointer;
+  color: var(--slime-fg-muted); font-size: .72rem; text-decoration: underline;
+}
 /* 색만으로 가르지 않는다 — 셸이 `role="alert"`를 함께 붙인다. */
 .login-notice { min-height: 1.2em; margin: .75rem 0 0; font-size: .78rem; color: var(--slime-fg-muted); }
 .login-notice-error { color: var(--slime-danger, #b00); }

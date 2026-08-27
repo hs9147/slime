@@ -56,4 +56,29 @@ class LoginShellTest {
         assertContains(html, """type="password"""")
         assertFalse(html.contains("value="), "입력값이 마크업에 실렸다: $html")
     }
+
+    @Test
+    fun 로그인_화면에는_비밀번호_찾기가_있다() {
+        val html = LoginShell.render()
+        assertContains(html, """id="login-forgot"""")
+    }
+
+    @Test
+    fun 등록_중에는_비밀번호_찾기를_내지_않는다() {
+        // 계정이 아직 없는 사람에게는 답할 수 없는 물음이다 —
+        // 누르면 «그런 계정이 없다»만 돌아온다.
+        val html = LoginShell.render(registering = true)
+        assertFalse(html.contains("login-forgot"), "등록 화면에 나왔다: $html")
+    }
+
+    @Test
+    fun 신원을_cho_fam_ID로_부른다() {
+        // 값의 모양은 이메일이지만 하는 일은 하나의 신원이다 — 여기서 한 번
+        // 들어가면 방 안의 에이전트들에 각각 다시 로그인하지 않는다.
+        val html = LoginShell.render()
+        assertContains(html, "cho-fam ID")
+        // `autocomplete`는 그대로 `username`이다. 브라우저의 비밀번호 관리자가
+        // 그 낱말로 짝을 찾는다 — 이름을 바꾼다고 그것까지 바꾸면 저장된 자격이 끊긴다.
+        assertContains(html, """autocomplete="username"""")
+    }
 }

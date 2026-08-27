@@ -26,8 +26,20 @@ object LoginShell {
 
     /** 화면에 나가는 말. 계약값이 아니라 이 셸의 것이다. */
     private const val TITLE = "Society"
-    private const val EMAIL = "이메일"
+    /**
+     * **«이메일»이 아니라 «cho-fam ID»다.**
+     *
+     * 값의 모양은 이메일이 맞다. 그러나 이 화면에서 그것이 하는 일은 연락처가
+     * 아니라 **하나의 신원**이다 — 여기서 한 번 들어가면 방 안의 에이전트들에
+     * 각각 다시 로그인하지 않는다(주관자 확정: *"society 내에서는 cho-fam id가
+     * sso"*). 「이메일」이라고 부르면 그 사실이 화면 어디에도 없고, 사람은
+     * 서비스마다 계정이 따로 있다고 짐작한다.
+     *
+     * **`V-4`의 예외가 아니다** — 계약값을 옮긴 말이 아니라 입력 항목의 이름이다.
+     */
+    private const val EMAIL = "cho-fam ID"
     private const val PASSWORD = "비밀번호"
+    private const val FORGOT = "비밀번호를 잊으셨나요?"
 
     /**
      * @param registering 등록 모드인가. **폼을 나누지 않는다** — 화면을 둘로
@@ -49,6 +61,15 @@ object LoginShell {
         // 다룬다. 등록에 `current-password`를 주면 저장을 제안하지 않는다.
         val passwordAutocomplete = if (registering) "new-password" else "current-password"
 
+        // **등록 중에는 내지 않는다.** 아직 계정이 없는 사람에게 «비밀번호를
+        // 잊으셨나요»는 답할 수 없는 물음이고, 누르면 «그런 계정이 없다»만 돌아온다.
+        val forgotHtml =
+            if (registering) {
+                ""
+            } else {
+                """<button class="login-forgot" id="login-forgot" type="button">$FORGOT</button>"""
+            }
+
         val noticeHtml =
             if (notice.isEmpty()) {
                 """<p class="login-notice" id="login-notice" role="alert"></p>"""
@@ -67,6 +88,7 @@ object LoginShell {
 <button class="login-submit" id="login-submit" type="submit">${esc(submitLabel)}</button>
 </form>
 <button class="login-toggle" id="login-toggle" type="button" aria-pressed="$registering">${esc(toggleLabel)}</button>
+$forgotHtml
 $noticeHtml
 </section>"""
     }

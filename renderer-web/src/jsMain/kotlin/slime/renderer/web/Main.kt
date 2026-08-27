@@ -994,6 +994,15 @@ private fun renderLogin(registering: Boolean = false) {
         document.dispatchEvent(CustomEvent("slime.login", CustomEventInit(detail = detail)))
     })
 
+    // **비밀번호 재설정도 호스트의 몫이다** — 같은 경계다. 셸은 «누가 잊었는가»만
+    // 실어 보낸다. 비밀번호는 싣지 않는다(잊은 것을 물을 수 없다).
+    (document.getElementById("login-forgot") as? HTMLElement)?.addEventListener("click", {
+        val email = (document.getElementById("login-email") as? HTMLInputElement)?.value.orEmpty()
+        val detail = js("({})")
+        detail.email = email
+        document.dispatchEvent(CustomEvent("slime.login.reset", CustomEventInit(detail = detail)))
+    })
+
     // 호스트가 진행 상태를 적을 자리. 셸을 다시 그리지 않고 문구만 바꾼다 —
     // 다시 그리면 사용자가 입력하던 것이 사라진다.
     window.asDynamic().slimeLoginNotice = { text: String, isError: Boolean ->
