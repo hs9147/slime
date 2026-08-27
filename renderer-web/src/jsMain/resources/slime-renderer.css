@@ -146,14 +146,33 @@
 .ui-plan section:nth-child(n+5) { animation-delay: 180ms; }
 .slime-settled .ui-plan section { animation: none; }
 
+/* 조각은 **상자가 아니라 절**이다.
+ *
+ * 상자로 두면 조각마다 테두리·그림자가 생겨 **한 화면에 경계가 여럿** 나타나고,
+ * 그 안에 남의 화면(`embeddedSurface`)이 들어오면 **상자 안의 상자**가 된다 —
+ * 어디부터가 남의 것인지 오히려 흐려진다.
+ *
+ * 나누는 선 하나면 «여기서 다음»이 충분히 읽힌다. 조각 단위 이동(`Alt+↓`)이
+ * 지나가는 자리도 그 선이 표시한다.
+ *
+ * **마지막 조각 아래에는 선을 두지 않는다** — 끝난 뒤의 선은 «아직 더 있다»로
+ * 읽힌다. */
 .ui-plan section {
-  border: 1px solid var(--slime-border);
-  border-radius: var(--slime-radius);
-  padding: 12px 14px;
-  margin: 0 0 10px;
-  background: var(--slime-bg);
+  padding: 14px 0;
+  margin: 0;
+  border-bottom: 1px solid var(--slime-border);
+  background: transparent;
   color: var(--slime-fg);
-  box-shadow: var(--slime-shadow);
+}
+
+.ui-plan section:last-child { border-bottom: 0; }
+
+/* 초점이 그 절에 있을 때만 자리를 표시한다. 상자를 되살리는 것이 아니라
+ * **지금 어디인지**를 왼쪽 선 하나로 말한다 — 조각 단위로 지나갈 때 필요하다. */
+.ui-plan section:focus-visible {
+  outline: none;
+  box-shadow: inset 3px 0 0 var(--slime-accent, currentColor);
+  padding-left: 11px;
 }
 .ui-plan h3 { margin: 0 0 4px; font-size: var(--slime-text); }
 .content-line { margin: 2px 0; font-size: var(--slime-text); }
