@@ -394,7 +394,20 @@ private fun wire(app: HTMLElement) {
                 ClientState.lastFlushAt = 0.0
                 ClientState.lossWarned = false
             }
-            send("slime.user.action", buildJsonObject { put("actionId", JsonPrimitive(actionId)) })
+            // **작성 칸이 있으면 그 값을 함께 보낸다.**
+            //
+            // 종전에는 `actionId` 하나뿐이었고, 값은 `slime.host.action`으로만
+            // 갔다 — 그쪽은 «화면이 상대의 자격으로 실행하는» 자리다. Hub가
+            // 스스로 처리하는 행동(파티 이름 짓기 같은)은 그 길로 갈 수 없는데,
+            // **값을 실을 자리가 없어 작성 칸이 무용지물이었다.**
+            //
+            // 없으면 안 싣는다 — 빈 문자열을 보내면 받는 쪽이 «비워서 보냈다»와
+            // «칸이 없다»를 가리지 못한다.
+            val typed = (app.querySelector(".compose-field") as? HTMLTextAreaElement)?.value
+            send("slime.user.action", buildJsonObject {
+                put("actionId", JsonPrimitive(actionId))
+                typed?.let { put("value", JsonPrimitive(it)) }
+            })
         })
     }
     (app.querySelector(".undo") as? HTMLElement)?.let { undo ->
