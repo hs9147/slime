@@ -187,7 +187,12 @@
 .content-line { margin: 2px 0; font-size: var(--slime-text); }
 .density-note { margin: 0; font-size: var(--slime-text-small); color: var(--slime-fg-muted); }
 .pattern-list { background: var(--slime-surface); }
-.pattern-detail { border-left: 4px solid var(--slime-accent); }
+/* **왼쪽 바를 두지 않는다.** `Detail`은 기본 패턴이라 거의 모든 조각이 그것이고,
+   그러면 그 막대는 «이 조각은 무엇인가»를 아무것도 말하지 않으면서 화면의 모든
+   줄 왼쪽에 세로선을 하나 긋는다 — 조각을 상자가 아니라 절로 두기로 한 판단과
+   정면으로 어긋난다(위 `.ui-plan section` 주석). 주관자 실측으로 두 번 지적됐다.
+
+   구분은 절 사이의 선과 여백이 이미 하고 있다. */
 .pattern-glancecapsule { background: var(--slime-surface); }
 
 /* 2. 계획이 정한 목표 크기가 실제 치수가 되는 자리.
