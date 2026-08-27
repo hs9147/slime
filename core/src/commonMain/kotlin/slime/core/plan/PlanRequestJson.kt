@@ -147,6 +147,14 @@ object PlanRequestJson {
             byHost = obj["byHost"]?.let { (it as? JsonPrimitive)?.booleanOrNull } ?: false,
             // **주소가 없으면 선언이 없는 것으로 본다.** 반쪽 선언을 «들일 수 있다»로
             // 읽으면 프레임이 빈 화면을 띄우고, 그 빈칸이 무엇인지 아무도 말하지 않는다
+            // **`src`와 `alt`가 둘 다 있어야 한다.** `alt` 없는 그림은 화면 읽기에
+            // 아무것도 남기지 않고, 그것은 «보인다»가 아니라 «보이는 사람에게만
+            // 보인다»는 뜻이다
+            image = (obj["image"] as? JsonObject)?.let { i ->
+                val src = i.strOrNull("src") ?: return@let null
+                val alt = i.strOrNull("alt") ?: return@let null
+                ImageSurface(src = src, alt = alt)
+            },
             embed = (obj["embed"] as? JsonObject)?.let { e ->
                 val url = e.strOrNull("url") ?: return@let null
                 EmbedSurface(

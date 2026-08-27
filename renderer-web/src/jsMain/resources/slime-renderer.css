@@ -426,3 +426,13 @@
   border-radius: 4px;
   background: #fff;
 }
+
+/* 프레임 대신 그림으로 내려온 자리. **테두리를 남긴다** — 프레임과 같은 이유로,
+   어디부터가 남이 낸 것인지 보이지 않으면 이 앱의 일부로 읽힌다. */
+.image-surface .surface-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--slime-border, #ccc);
+  border-radius: 4px;
+}

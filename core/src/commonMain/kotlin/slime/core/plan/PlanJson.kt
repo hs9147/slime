@@ -49,6 +49,12 @@ object PlanJson {
                     c.density?.let { put("density", it.wire) }
                     c.implementation?.let { put("implementation", it) }
                     c.draft?.let { put("draft", it.wire) }
+                    c.image?.let {
+                        put("image", buildJsonObject {
+                            put("src", it.src)
+                            put("alt", it.alt)
+                        })
+                    }
                     c.embed?.let {
                         put("embed", buildJsonObject {
                             put("url", it.url)

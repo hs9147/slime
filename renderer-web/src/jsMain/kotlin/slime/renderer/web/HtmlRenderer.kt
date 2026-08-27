@@ -162,6 +162,12 @@ object HtmlRenderer {
             // 사용자가 쓰는 자리이면 읽는 자리와 다르게 그려야 한다.
             // 에이전트 자신의 화면 조각. **계획이 «들이기로 정한 것»만 온다** —
             // 표면이 맞는지는 계획기가 이미 보았으므로 여기서는 «있으면 들인다»다.
+            // 프레임을 들일 수 없어 계획이 그림으로 내려온 자리
+            val image = c["image"] as? JsonObject
+            if (c.str("implementation") == "imageSurface" && image != null) {
+                sb.append(imageArea(c, name, describedBy, text, image))
+                continue
+            }
             val embed = c["embed"] as? JsonObject
             if (c.str("implementation") == "embeddedSurface" && embed != null) {
                 sb.append(embeddedArea(c, name, describedBy, text, embed))
@@ -333,6 +339,34 @@ object HtmlRenderer {
      * **높이는 계획이 말한 것을 쓴다.** 교차 오리진 프레임은 자기 높이를 부모에게
      * 알릴 수 없다.
      */
+    /**
+     * 그림 하나로 보인다 — 프레임을 들일 수 없을 때.
+     *
+     * **`alt`가 비면 안 된다.** 계획기가 이미 그것을 요구하지만, 여기서도 빈 값이면
+     * 화면 읽기에 아무것도 남지 않는다 — **«보인다»가 아니라 «보이는 사람에게만
+     * 보인다»가 된다.**
+     *
+     * **글을 함께 남긴다.** 그림이 못 뜨면 `alt`가 읽히지만, 그것은 그림의 설명이지
+     * 조각의 내용이 아니다. 계획이 실어 보낸 글은 그대로 둔다.
+     */
+    private fun imageArea(
+        c: JsonObject,
+        name: String,
+        describedBy: String?,
+        text: List<String>,
+        image: JsonObject,
+    ): String {
+        val id = c.str("componentId")
+        return """<section class="pattern-detail image-surface" role="region" """ +
+            """aria-label="${esc(name)}" data-component-id="${esc(id)}">""" +
+            """<h3>${esc(name)}</h3>""" +
+            (describedBy?.let { """<p class="a11y-description">${esc(it)}</p>""" } ?: "") +
+            text.joinToString("") { """<p class="content-line">${esc(it)}</p>""" } +
+            """<img class="surface-image" src="${esc(image.str("src"))}" """ +
+            """alt="${esc(image.str("alt"))}" loading="lazy">""" +
+            """</section>"""
+    }
+
     private fun embeddedArea(
         c: JsonObject,
         name: String,

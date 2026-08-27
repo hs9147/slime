@@ -344,6 +344,16 @@ class VariantPlanner(
             // 어긋나고**, 그것은 이 축이 막으려던 바로 그것이다. 가려야 하는 조각도
             // 들이지 않는다 — 프레임 안을 가릴 방법이 없다.
             val embedding = c.embed != null && surface == "web" && !hide && !composing
+
+            // **프레임을 못 들이면 그림으로 내려간다.** 사다리의 둘째 칸이다 —
+            // 스크립트도 자격도 오리진도 없이 «무엇이 있는지»만 보인다.
+            //
+            // **가리는 조각에는 쓰지 않는다.** 그림 안을 가릴 방법이 없는 것은
+            // 프레임과 같다. 작성 중인 자리도 아니다 — 그림은 입력을 받지 못한다.
+            //
+            // 표면은 가리지 않는다: 워치에서도 그림 하나는 보일 수 있고, 밀도가
+            // 요약이면 계획이 이 조각 자체를 뺀다.
+            val showingImage = !embedding && c.image != null && !hide && !composing
             components += PlanComponent(
                 componentId = c.role,
                 pattern = contentPattern,
@@ -351,10 +361,12 @@ class VariantPlanner(
                 implementation = when {
                     composing -> "composeField"
                     embedding -> "embeddedSurface"
+                    showingImage -> "imageSurface"
                     else -> null
                 },
                 draft = if (composing) c.compose else null,
                 embed = if (embedding) c.embed else null,
+                image = if (showingImage) c.image else null,
                 sourceAgent = c.sourceAgent,
                 // 등급과 부담 파티는 조회의 산출이지 제안의 내용이 아니다 — 에이전트가
                 // 실어 보낸 값을 그대로 쓰면 자기 등급을 자기가 선언하는 것이 된다.

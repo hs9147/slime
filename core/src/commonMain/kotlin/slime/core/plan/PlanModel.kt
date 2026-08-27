@@ -27,6 +27,21 @@ data class IntentProposal(
  * 없다. `postMessage` 왕복을 만들면 에이전트가 그 규약까지 구현해야 하고, 그것은
  * «있는 웹사이트를 그대로 쓴다»는 이 기능의 이유와 어긋난다.
  */
+/**
+ * 그림 하나로 보이는 자리.
+ *
+ * **프레임을 들일 수 없을 때의 착지점이다.** 스크립트도 자격도 오리진도 없이
+ * «무엇이 있는지»만 보인다 — 그 대신 **입력을 받지 못하므로 출력에만 쓴다.**
+ *
+ * `src`는 data URI다. 주소를 두면 브라우저가 다시 부르는데 **그 요청에는 자격이
+ * 실리지 않아** 사용자별 그림이 열리지 않는다.
+ */
+data class ImageSurface(
+    val src: String,
+    /** 그림이 못 뜰 때 읽히는 말. **화면 읽기에는 이것이 전부다** */
+    val alt: String,
+)
+
 data class EmbedSurface(
     val url: String,
     val height: Int? = null,
@@ -82,6 +97,8 @@ data class ProposalComponent(
      * 글로 보인다. 안을 통제하지 못하니 **들일지 말지를** 통제한다.
      */
     val embed: EmbedSurface? = null,
+    /** 프레임을 들일 수 없을 때 대신 보일 그림. **출력에만 쓴다** */
+    val image: ImageSurface? = null,
     /**
      * 이 조각이 섬기는 작업 단계(Task Graph 노드).
      *
@@ -235,6 +252,13 @@ data class PlanComponent(
      * 맞지 않으면 싣지 않는다. 그래야 렌더러가 «있으면 들인다»로 단순해진다.
      */
     val embed: EmbedSurface? = null,
+    /**
+     * `implementation=imageSurface`일 때 보일 그림. 그 밖에는 없다.
+     *
+     * 계획이 «보이기로 정한 것»만 실린다 — 프레임을 들일 수 있으면 그쪽이 낫고,
+     * 그림은 **입력을 받지 못하므로** 착지점이다.
+     */
+    val image: ImageSurface? = null,
     val actionId: String? = null,
     /** 조작 목표의 최소 크기. 상황이 정밀도를 깎았을 때만 STANDARD 밖으로 나간다. */
     val targetSize: TargetSize? = null,
