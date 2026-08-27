@@ -152,13 +152,13 @@
  * 그 안에 남의 화면(`embeddedSurface`)이 들어오면 **상자 안의 상자**가 된다 —
  * 어디부터가 남의 것인지 오히려 흐려진다.
  *
- * 나누는 선 하나면 «여기서 다음»이 충분히 읽힌다. 조각 단위 이동(`Alt+↓`)이
- * 지나가는 자리도 그 선이 표시한다.
- *
- * **마지막 조각 아래에는 선을 두지 않는다** — 끝난 뒤의 선은 «아직 더 있다»로
- * 읽힌다. */
+ * 나누는 선 하나와 여백이면 «여기서 다음»이 충분히 읽힌다. 선을 어디에 두는지는
+ * 아래 참조. */
 .ui-plan section {
-  padding: 14px 0;
+  /* 상자가 없으니 **여백이 경계를 대신한다.** 위아래 18px이면 두 절 사이가 36px이라
+   * 선 하나로도 «여기서 다음»이 읽힌다 — 좁으면 선이 글에 붙어 보이고, 넓으면
+   * 한 화면에 들어가는 조각이 줄어 조각 단위 이동이 잦아진다. */
+  padding: 18px 0;
   margin: 0;
   background: transparent;
   color: var(--slime-fg);
@@ -175,13 +175,14 @@
  * 뒤에 무엇이 오든 달라지지 않는다. */
 .ui-plan section ~ section { border-top: 1px solid var(--slime-border); }
 
-/* 초점이 그 절에 있을 때만 자리를 표시한다. 상자를 되살리는 것이 아니라
- * **지금 어디인지**를 왼쪽 선 하나로 말한다 — 조각 단위로 지나갈 때 필요하다. */
-.ui-plan section:focus-visible {
-  outline: none;
-  box-shadow: inset 3px 0 0 var(--slime-accent, currentColor);
-  padding-left: 11px;
-}
+/* 초점 표시를 **따로 그리지 않는다.**
+ *
+ * 왼쪽에 색 막대를 두어 보았는데 **늘 켜져 있는 장식처럼 읽혔다** — 초점은 잠깐
+ * 머무는 상태인데 그 표시가 화면의 일부처럼 보이면 뜻이 뒤집힌다.
+ *
+ * `outline`을 지우지 않는다. 브라우저의 기본 초점 테두리가 그 일을 하고, 그것은
+ * 사용자가 자기 환경에서 이미 익힌 모양이다 — **우리가 다시 발명할 것이 아니다.**
+ * 조각 단위로 지나갈 때(`Alt+↓`) 그 테두리가 지금 자리를 말한다. */
 .ui-plan h3 { margin: 0 0 4px; font-size: var(--slime-text); }
 .content-line { margin: 2px 0; font-size: var(--slime-text); }
 .density-note { margin: 0; font-size: var(--slime-text-small); color: var(--slime-fg-muted); }
