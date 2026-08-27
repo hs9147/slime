@@ -160,12 +160,20 @@
 .ui-plan section {
   padding: 14px 0;
   margin: 0;
-  border-bottom: 1px solid var(--slime-border);
   background: transparent;
   color: var(--slime-fg);
 }
 
-.ui-plan section:last-child { border-bottom: 0; }
+/* **선은 «사이»에 둔다 — 뒤가 아니라.**
+ *
+ * `border-bottom` + `:last-child`로 하면 **모든 조각이 `section`이 아니라서**
+ * 어긋난다: 행동은 `button`, 되접기는 `details`다. 마지막 절 뒤에 버튼이 오면 그
+ * 절은 `:last-child`가 아니게 되고 **선이 하나 남는다** — 끝난 뒤의 선은 «아직 더
+ * 있다»로 읽힌다.
+ *
+ * 앞선 절이 있을 때만 위에 선을 둔다. 그러면 선의 개수가 언제나 «절의 수 - 1»이고,
+ * 뒤에 무엇이 오든 달라지지 않는다. */
+.ui-plan section ~ section { border-top: 1px solid var(--slime-border); }
 
 /* 초점이 그 절에 있을 때만 자리를 표시한다. 상자를 되살리는 것이 아니라
  * **지금 어디인지**를 왼쪽 선 하나로 말한다 — 조각 단위로 지나갈 때 필요하다. */
