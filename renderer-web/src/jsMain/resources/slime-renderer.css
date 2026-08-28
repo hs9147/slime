@@ -480,20 +480,34 @@
 
    조각(계획)과 달리 방마다 달라지지 않는다. 그래서 위에 선 하나로 가르고,
    조각들이 지나가는 흐름과 섞이지 않게 한다. */
+/* **떠 있고 아래에 붙는다.** 방을 스크롤해도 말하는 자리는 그대로 있어야 한다 —
+   조각을 읽다가 말하려고 맨 아래까지 내려가는 일이 없어야 한다.
+
+   가로 자리는 본문을 따라간다(`--slime-chat-left`·`--slime-chat-width`를
+   렌더러가 잰다) — 뷰포트 전체로 늘이면 넓은 화면에서 본문과 어긋난다. */
 .chat-shell {
+  position: fixed;
+  bottom: 0;
+  left: var(--slime-chat-left, 0);
+  width: var(--slime-chat-width, 100%);
+  z-index: 20;
+  box-sizing: border-box;
   border-top: 1px solid var(--slime-border);
-  padding-top: 12px;
-  margin-top: 8px;
+  /* **바탕을 칠한다.** 안 칠하면 뒤로 지나가는 글이 비쳐 둘 다 못 읽는다. */
+  background: var(--slime-bg);
+  padding: 10px 0 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 /* 오간 말이 길어져도 **방이 통째로 길어지지 않는다** — 여기 안에서 흐른다. */
+/* **여기서 흐른다.** 말이 쌓여도 채팅창이 화면을 삼키지 않는다 — 위쪽 절반은
+   늘 방의 것이다. */
 .chat-lines {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 40vh;
+  max-height: 30vh;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -520,3 +534,8 @@
 }
 .chat-send[disabled] { opacity: .5; cursor: default; }
 .chat-note { margin: 0; font-size: var(--slime-text-small); color: var(--slime-fg-muted); }
+
+/* **본문이 그만큼 자리를 비운다.** 떠 있는 것은 흐름에서 빠지므로, 비우지
+   않으면 마지막 조각이 채팅창 뒤에 영영 가린다. 높이는 렌더러가 잰다 —
+   말이 쌓이고 입력란을 늘이면 달라진다. */
+#stage { padding-bottom: var(--slime-chat-space, 0px); }

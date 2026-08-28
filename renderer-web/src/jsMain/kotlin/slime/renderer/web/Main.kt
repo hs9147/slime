@@ -288,6 +288,45 @@ private fun renderChat() {
     wireChat()
     // 새 말은 아래에 쌓인다 — 보이는 자리를 따라간다
     (document.getElementById("chat-lines") as? HTMLElement)?.let { it.scrollTop = it.scrollHeight.toDouble() }
+    placeChat()
+}
+
+/**
+ * 떠 있는 채팅창의 **가로 자리와 본문이 비울 높이**를 잰다.
+ *
+ * CSS만으로는 못 한다 — 본문의 폭도, 말이 쌓인 뒤의 높이도 그리기 전에는
+ * 모른다. **재서 변수에 적고 CSS가 그것을 쓴다.**
+ *
+ * 비우지 않으면 **마지막 조각이 채팅창 뒤에 영영 가린다.**
+ */
+/**
+ * 창 크기가 바뀌면 다시 잰다 — **한 번만 붙인다.**
+ *
+ * 다시 그릴 때마다 붙이면 청취자가 쌓이고, 창을 한 번 줄일 때마다 그만큼
+ * 다시 잰다. 붙였는지는 이 플래그가 안다.
+ */
+private var chatPlacementWatched = false
+
+private fun placeChat() {
+    if (!chatPlacementWatched) {
+        chatPlacementWatched = true
+        window.addEventListener("resize", { placeChat() })
+    }
+    val host = document.getElementById("chat") as? HTMLElement ?: return
+    val shell = host.querySelector(".chat-shell") as? HTMLElement
+    val root = document.documentElement as? HTMLElement ?: return
+
+    if (shell == null) {
+        root.style.setProperty("--slime-chat-space", "0px")
+        return
+    }
+    // 가로는 본문을 따라간다. 본문을 못 찾으면 채팅창 자신의 부모를 쓴다 —
+    // 어느 쪽도 없으면 CSS 기본값(뷰포트 전체)이 그대로 남는다.
+    val column = (document.getElementById("stage") as? HTMLElement) ?: host
+    val box = column.getBoundingClientRect()
+    root.style.setProperty("--slime-chat-left", "${box.left}px")
+    root.style.setProperty("--slime-chat-width", "${box.width}px")
+    root.style.setProperty("--slime-chat-space", "${shell.offsetHeight + 12}px")
 }
 
 /** 보낸 말은 **호스트가 아니라 Hub로** 간다 — 방과 사람은 소켓이 이미 안다. */
