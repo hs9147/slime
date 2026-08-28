@@ -301,6 +301,14 @@ private fun wireChat() {
         // 여기서는 반대로, 실패하면 거부 사유가 화면에 뜬다.
         field?.value = ""
         send("slime.channel.message", buildJsonObject { put("body", JsonPrimitive(body)) })
+        // **말한 것이 카드 선정의 입력이다.** 그런데 상대의 표면을 다시 읽으려면
+        // 대리 토큰이 필요하고, Hub는 그것을 들고 있지 않다 — 화면이 그때 새로
+        // 받아 온다. `slime.host.action`과 같은 이음매다.
+        if (ClientState.chatEnabled) {
+            val detail = js("({})")
+            detail.body = body
+            document.dispatchEvent(CustomEvent("slime.chat.ask", CustomEventInit(detail = detail)))
+        }
     })
 }
 
