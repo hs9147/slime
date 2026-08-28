@@ -46,4 +46,14 @@ class ChatShellTest {
         // 잔고·단가처럼 «보내면 무슨 일이 나는가»를 미리 말하는 자리.
         assertContains(ChatShell.render(emptyList(), enabled = true, note = "잔고 20팸"), "잔고 20팸")
     }
+
+    @Test
+    fun 보내기가_입력칸_안에_있다() {
+        // 옆에 두면 좁은 화면에서 입력칸이 그만큼 줄어든다 — 긴 말을 쓸수록
+        // 쓰는 자리가 좁아진다.
+        val html = ChatShell.render(emptyList(), enabled = true)
+        val box = html.substringAfter("""<div class="chat-box">""").substringBefore("</div>")
+        assertContains(box, """id="chat-input"""")
+        assertContains(box, """id="chat-send"""")
+    }
 }

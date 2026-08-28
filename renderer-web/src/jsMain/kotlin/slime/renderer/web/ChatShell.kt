@@ -51,8 +51,10 @@ object ChatShell {
 <ul class="chat-lines" id="chat-lines" aria-live="polite">$body</ul>
 <form class="chat-form" id="chat-form" novalidate>
 <label class="sr-only" for="chat-input">$PLACEHOLDER</label>
+<div class="chat-box">
 <textarea class="chat-input" id="chat-input" rows="1" placeholder="${esc(PLACEHOLDER)}"${if (enabled) "" else " disabled"}></textarea>
 <button class="chat-send" id="chat-send" type="submit"${if (enabled) "" else " disabled"}>$SEND</button>
+</div>
 </form>
 $noteHtml
 </section>"""
