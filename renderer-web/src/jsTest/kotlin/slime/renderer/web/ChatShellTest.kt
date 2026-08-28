@@ -1,0 +1,49 @@
+package slime.renderer.web
+
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertFalse
+
+class ChatShellTest {
+
+    private fun line(kind: String, name: String, body: String) =
+        ChatShell.Line(id = "$kind-$body", authorKind = kind, authorName = name, body = body)
+
+    @Test
+    fun 오간_말이_없으면_그_사실을_적는다() {
+        // 빈 목록에 아무것도 없으면 «못 불러온 것»과 «없는 것»이 같아 보인다.
+        assertContains(ChatShell.render(emptyList(), enabled = true), "아직 오간 말이 없습니다")
+    }
+
+    @Test
+    fun 누가_말했는지가_이름으로_보인다() {
+        val html = ChatShell.render(listOf(line("agent", "AFO", "안녕하세요")), enabled = true)
+        assertContains(html, "AFO")
+        assertContains(html, "안녕하세요")
+        // 색만으로 가르지 않는다 — 종류가 클래스로도 남는다
+        assertContains(html, "chat-agent")
+    }
+
+    @Test
+    fun 상대가_없으면_입력란이_잠긴다() {
+        val html = ChatShell.render(emptyList(), enabled = false)
+        assertContains(html, "disabled")
+    }
+
+    @Test
+    fun 남의_말을_그대로_넣지_않는다() {
+        // 오간 말에는 무엇이든 들어올 수 있다 — 에이전트의 답도 사람의 말도.
+        val html = ChatShell.render(
+            listOf(line("user", """<img src=x onerror="alert(1)">""", """<script>""")),
+            enabled = true,
+        )
+        assertFalse(html.contains("<img"), "이스케이프되지 않았다: $html")
+        assertFalse(html.contains("<script>"), "이스케이프되지 않았다: $html")
+    }
+
+    @Test
+    fun 누르기_전에_보여야_하는_것을_적을_자리가_있다() {
+        // 잔고·단가처럼 «보내면 무슨 일이 나는가»를 미리 말하는 자리.
+        assertContains(ChatShell.render(emptyList(), enabled = true, note = "잔고 20팸"), "잔고 20팸")
+    }
+}

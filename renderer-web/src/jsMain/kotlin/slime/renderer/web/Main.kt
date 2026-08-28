@@ -39,6 +39,13 @@ private object ClientState {
     /** 렌더러가 스스로 초점을 옮기는 중 — 사용자가 이동한 것이 아니므로 보고하지 않는다. */
     var restoringFocus: Boolean = false
     var currentPlan: JsonObject? = null
+    /**
+     * 이 방에 오간 말. **계획과 따로 산다** — 계획은 «지금 무엇을 할 수 있는가»이고
+     * 말은 그것과 무관하게 쌓인다. 방을 바꾸면 비운다.
+     */
+    var chatLines: MutableList<ChatShell.Line> = mutableListOf()
+    /** 이 방에 말할 상대가 있는가. Hub의 메뉴가 `ansName`으로 알려 준다. */
+    var chatEnabled: Boolean = false
     /** 같은 작업이 배치된 다른 표면의 계획. 이 기기의 것과 섞이지 않게 따로 둔다. */
     var watchPlan: JsonObject? = null
     var seq: Int = 0
@@ -231,11 +238,70 @@ private fun adoptComposeField(app: HTMLElement) {
 private fun notifySelected(channelId: String) {
     val channel = ClientState.channels?.get("channels")?.let { it as? JsonArray }
         ?.firstOrNull { (it as? JsonObject)?.str("channelId") == channelId }
+
+    // **방을 바꾸면 오간 말을 비운다.** 안 비우면 새 방에 남의 방 말이 남고,
+    // 곧이어 목록이 오지만 그 사이가 거짓말이 된다.
+    ClientState.chatLines = mutableListOf()
+    // **상대가 있어야 말을 건다.** 메뉴가 `ansName`으로 그것을 알려 준다 —
+    // 셸이 방의 종류를 알아야 한다면 그 지식이 두 곳에 살게 된다.
+    ClientState.chatEnabled = (channel as? JsonObject)?.str("ansName") != null
+    renderChat()
     val detail = js("({})")
     detail.channelId = channelId
     // 목록 항목이 있으면 통째로 싣는다. 없으면 id만으로도 호스트가 할 일이 있다
     if (channel != null) detail.channel = JSON.parse<Any>(channel.toString())
     document.dispatchEvent(CustomEvent("slime.channel.selected", CustomEventInit(detail = detail)))
+}
+
+/**
+ * 오간 말 한 줄 — **계약값을 그대로 쓴다.**
+ *
+ * `authorKind`가 `user`·`agent`·`system` 셋이다(society `messaging.ts`).
+ * 셸이 그 낱말을 사람의 말로 바꾸지 않는다 — 정본은 society에 있다(`V-4`).
+ */
+private fun chatLineOf(message: JsonObject): ChatShell.Line? {
+    val body = message.str("body") ?: return null
+    return ChatShell.Line(
+        id = message.str("id") ?: body,
+        authorKind = message.str("authorKind") ?: "user",
+        // **이름을 지어내지 않는다.** Hub가 안 주면 종류가 곧 이름이다.
+        authorName = message.str("authorName") ?: (message.str("authorKind") ?: "user"),
+        body = body,
+    )
+}
+
+/**
+ * 채팅 셸을 그린다 — **계획 아래, 늘 같은 자리.**
+ *
+ * 계획을 다시 그리지 않는다. 말이 올 때마다 계획까지 다시 그리면 **쓰던 입력이
+ * 사라지고** 초점이 튄다.
+ */
+private fun renderChat() {
+    val host = document.getElementById("chat") as? HTMLElement ?: return
+    val typed = (document.getElementById("chat-input") as? HTMLTextAreaElement)?.value
+    host.innerHTML = ChatShell.render(ClientState.chatLines, ClientState.chatEnabled)
+    // **쓰던 말을 잃지 않는다.** 남의 말이 도착했다고 내 초안이 사라지면
+    // 그 자리에서 다시 쓰게 된다.
+    (document.getElementById("chat-input") as? HTMLTextAreaElement)?.let { field ->
+        if (!typed.isNullOrEmpty()) field.value = typed
+    }
+    wireChat()
+    // 새 말은 아래에 쌓인다 — 보이는 자리를 따라간다
+    (document.getElementById("chat-lines") as? HTMLElement)?.let { it.scrollTop = it.scrollHeight.toDouble() }
+}
+
+/** 보낸 말은 **호스트가 아니라 Hub로** 간다 — 방과 사람은 소켓이 이미 안다. */
+private fun wireChat() {
+    (document.getElementById("chat-form") as? HTMLElement)?.addEventListener("submit", { event ->
+        event.preventDefault()
+        val field = document.getElementById("chat-input") as? HTMLTextAreaElement
+        val body = field?.value?.trim().orEmpty()
+        if (body.isEmpty()) return@addEventListener
+        // **비운 뒤에 보낸다.** 보내고 비우면 실패했을 때 글이 사라진다 —
+        // 여기서는 반대로, 실패하면 거부 사유가 화면에 뜬다.
+        field?.value = ""
+        send("slime.channel.message", buildJsonObject { put("body", JsonPrimitive(body)) })
+    })
 }
 
 private fun renderMenu() {
@@ -529,6 +595,24 @@ private fun onEnvelope(envelope: Envelope) {
         "slime.channel.list" -> {
             ClientState.channels = data
             renderMenu()
+        }
+        // **오간 말은 계획과 따로 온다.** 처음 열 때 한 번에 오고(`messages`),
+        // 그 뒤로는 한 줄씩 밀려온다(`message`).
+        "slime.channel.messages" -> {
+            ClientState.chatLines = ((data?.get("messages") as? JsonArray) ?: JsonArray(emptyList()))
+                .mapNotNull { (it as? JsonObject)?.let(::chatLineOf) }
+                .toMutableList()
+            renderChat()
+        }
+        "slime.channel.message" -> {
+            (data?.get("message") as? JsonObject)?.let(::chatLineOf)?.let {
+                // **같은 줄을 두 번 넣지 않는다** — 낸 사람에게는 자기 것이 돌아오고,
+                // 다시 열면 목록으로도 온다.
+                if (ClientState.chatLines.none { line -> line.id == it.id }) {
+                    ClientState.chatLines.add(it)
+                    renderChat()
+                }
+            }
         }
         "slime.channel.error" -> {
             // **Hub가 이미 사람이 읽을 말로 보낸다** — society의 도메인 규칙이

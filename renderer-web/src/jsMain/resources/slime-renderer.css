@@ -475,3 +475,48 @@
   border: 1px solid var(--slime-border, #ccc);
   border-radius: 4px;
 }
+
+/* 대화 — **방 아래에 늘 있는 자리다.**
+
+   조각(계획)과 달리 방마다 달라지지 않는다. 그래서 위에 선 하나로 가르고,
+   조각들이 지나가는 흐름과 섞이지 않게 한다. */
+.chat-shell {
+  border-top: 1px solid var(--slime-border);
+  padding-top: 12px;
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* 오간 말이 길어져도 **방이 통째로 길어지지 않는다** — 여기 안에서 흐른다. */
+.chat-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.chat-line { display: flex; gap: 8px; font-size: var(--slime-text); }
+/* **이름을 색만으로 가르지 않는다** — 이름 자체가 늘 보인다. */
+.chat-who { color: var(--slime-fg-muted); flex: 0 0 auto; }
+.chat-body { white-space: pre-wrap; }
+/* 에이전트의 말은 남의 말이다 — 어디부터가 그것인지 보이게 한다. */
+.chat-agent .chat-who { font-weight: 600; }
+.chat-system { color: var(--slime-fg-muted); font-size: var(--slime-text-small); }
+.chat-empty { margin: 0; color: var(--slime-fg-muted); font-size: var(--slime-text-small); }
+.chat-form { display: flex; gap: 8px; align-items: flex-end; }
+.chat-input {
+  flex: 1 1 auto; resize: vertical; min-height: 2.4em; padding: 8px;
+  border: 1px solid var(--slime-border); border-radius: 6px;
+  background: var(--slime-bg); color: var(--slime-fg); font: inherit;
+}
+.chat-input[disabled] { opacity: .5; }
+.chat-send {
+  padding: .5rem .9rem; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--slime-border); background: var(--slime-fg); color: var(--slime-bg);
+}
+.chat-send[disabled] { opacity: .5; cursor: default; }
+.chat-note { margin: 0; font-size: var(--slime-text-small); color: var(--slime-fg-muted); }
