@@ -56,4 +56,25 @@ class ChatShellTest {
         assertContains(box, """id="chat-input"""")
         assertContains(box, """id="chat-send"""")
     }
+
+    @Test
+    fun 이력을_접을_수_있다() {
+        assertContains(ChatShell.render(emptyList(), enabled = true, open = true), "<details")
+        // 접힌 상태가 마크업에 남는다 — 다시 그려도 그대로여야 한다.
+        assertFalse(
+            ChatShell.render(emptyList(), enabled = true, open = false).contains("<details class=\"chat-history\" id=\"chat-history\" open>"),
+            "접었는데 펴져 있다",
+        )
+    }
+
+    @Test
+    fun 접어도_몇_줄인지_보인다() {
+        // 안 보이면 «비었나 접혔나»를 가릴 수 없다.
+        val html = ChatShell.render(
+            listOf(line("user", "나", "가"), line("agent", "AFO", "나")),
+            enabled = true,
+            open = false,
+        )
+        assertContains(html, "대화 이력 (2)")
+    }
 }

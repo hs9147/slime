@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.w3c.dom.CustomEvent
 import org.w3c.dom.CustomEventInit
+import org.w3c.dom.HTMLDetailsElement
 import org.w3c.dom.HTMLElement
 import org.w3c.dom.HTMLInputElement
 import org.w3c.dom.HTMLTextAreaElement
@@ -46,6 +47,11 @@ private object ClientState {
     var chatLines: MutableList<ChatShell.Line> = mutableListOf()
     /** 이 방에 말할 상대가 있는가. Hub의 메뉴가 `ansName`으로 알려 준다. */
     var chatEnabled: Boolean = false
+    /**
+     * 이력을 펴 두었는가. **다시 그려도 그대로 둔다** — 말이 올 때마다 접힘이
+     * 풀리면 접은 사람의 뜻이 매번 무시된다.
+     */
+    var chatOpen: Boolean = true
     /** 같은 작업이 배치된 다른 표면의 계획. 이 기기의 것과 섞이지 않게 따로 둔다. */
     var watchPlan: JsonObject? = null
     var seq: Int = 0
@@ -279,7 +285,7 @@ private fun chatLineOf(message: JsonObject): ChatShell.Line? {
 private fun renderChat() {
     val host = document.getElementById("chat") as? HTMLElement ?: return
     val typed = (document.getElementById("chat-input") as? HTMLTextAreaElement)?.value
-    host.innerHTML = ChatShell.render(ClientState.chatLines, ClientState.chatEnabled)
+    host.innerHTML = ChatShell.render(ClientState.chatLines, ClientState.chatEnabled, open = ClientState.chatOpen)
     // **쓰던 말을 잃지 않는다.** 남의 말이 도착했다고 내 초안이 사라지면
     // 그 자리에서 다시 쓰게 된다.
     (document.getElementById("chat-input") as? HTMLTextAreaElement)?.let { field ->
@@ -331,6 +337,12 @@ private fun placeChat() {
 
 /** 보낸 말은 **호스트가 아니라 Hub로** 간다 — 방과 사람은 소켓이 이미 안다. */
 private fun wireChat() {
+    // **접힘은 사람의 뜻이라 기억한다.** 그리고 접거나 펴면 창의 높이가 달라지니
+    // 본문이 비울 자리도 다시 잰다 — 안 그러면 접었는데 아래가 비어 있다.
+    (document.getElementById("chat-history") as? HTMLDetailsElement)?.addEventListener("toggle", {
+        ClientState.chatOpen = (document.getElementById("chat-history") as? HTMLDetailsElement)?.open ?: true
+        placeChat()
+    })
     (document.getElementById("chat-form") as? HTMLElement)?.addEventListener("submit", { event ->
         event.preventDefault()
         val field = document.getElementById("chat-input") as? HTMLTextAreaElement

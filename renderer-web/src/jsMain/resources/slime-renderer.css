@@ -500,6 +500,19 @@
   flex-direction: column;
   gap: 8px;
 }
+/* **접으면 요약 한 줄만 남는다.** 떠 있는 창이라 펴 두면 방의 아래쪽을 계속
+   가린다 — 접는 길이 없으면 말이 쌓일수록 방이 좁아지고 되돌릴 방법이 없다. */
+.chat-history { min-width: 0; }
+.chat-summary {
+  cursor: pointer; list-style: none;
+  font-size: var(--slime-text-small); color: var(--slime-fg-muted);
+  padding: 2px 0 6px;
+}
+.chat-summary::-webkit-details-marker { display: none; }
+/* 접힘 상태가 **형태로도 보인다** — 색이나 커서만으로는 눌러야 안다. */
+.chat-summary::before { content: "▸ "; }
+.chat-history[open] > .chat-summary::before { content: "▾ "; }
+
 /* 오간 말이 길어져도 **방이 통째로 길어지지 않는다** — 여기 안에서 흐른다. */
 /* **여기서 흐른다.** 말이 쌓여도 채팅창이 화면을 삼키지 않는다 — 위쪽 절반은
    늘 방의 것이다. */

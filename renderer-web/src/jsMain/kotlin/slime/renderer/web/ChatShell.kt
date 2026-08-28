@@ -29,7 +29,18 @@ object ChatShell {
      * @param enabled 이 방에 말할 상대가 있는가. 없으면 입력란을 잠근다.
      * @param note 입력란 아래 한 줄 — 잔고·단가처럼 **누르기 전에 보여야 하는 것**.
      */
-    fun render(lines: List<Line>, enabled: Boolean, note: String = ""): String {
+    fun render(
+        lines: List<Line>,
+        enabled: Boolean,
+        note: String = "",
+        /**
+         * 이력을 펴 둘 것인가. **접어도 말은 남는다** — 보이지 않을 뿐이다.
+         *
+         * 떠 있는 창이라 펴 두면 방의 아래쪽을 계속 가린다. 접는 길이 없으면
+         * 말이 쌓일수록 방이 좁아지고, 그것을 되돌릴 방법이 사람에게 없다.
+         */
+        open: Boolean = true,
+    ): String {
         val body =
             if (lines.isEmpty()) {
                 """<p class="chat-empty">아직 오간 말이 없습니다.</p>"""
@@ -46,9 +57,18 @@ object ChatShell {
         val noteHtml =
             if (note.isEmpty()) "" else """<p class="chat-note" id="chat-note">${esc(note)}</p>"""
 
+        // **접었을 때도 몇 줄인지 보인다.** 안 보이면 «비었나 접혔나»를 가릴 수 없다.
+        val count = if (lines.isEmpty()) "" else " (${lines.size})"
+
+        // `<details>`를 쓴다 — 접기·펴기와 화면 읽기 취급이 브라우저에 이미 있다.
+        // 우리가 다시 만들면 키보드와 보조기기에서 그만큼을 다시 맞춰야 한다.
+        //
         // `aria-live`는 `polite`다 — 새 말이 올 때마다 읽던 것을 끊지 않는다.
         return """<section class="chat-shell" aria-label="대화">
+<details class="chat-history" id="chat-history"${if (open) " open" else ""}>
+<summary class="chat-summary">대화 이력$count</summary>
 <ul class="chat-lines" id="chat-lines" aria-live="polite">$body</ul>
+</details>
 <form class="chat-form" id="chat-form" novalidate>
 <label class="sr-only" for="chat-input">$PLACEHOLDER</label>
 <div class="chat-box">
