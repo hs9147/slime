@@ -1,5 +1,9 @@
-# 개발용 Hub의 정책 소스. 컴파일된 테이블만 평가기로 넘어간다 (아키텍처 §5.1).
-gateVersion: pol-hub-dev
+# **계열의 정책 정본.** 컴파일된 테이블만 평가기로 넘어간다 (아키텍처 §5.1).
+#
+# 배포된 society가 이 표를 관문으로 쓴다 — `:core:compilePolicy`의 산출물이
+# `SLIME_POLICY_PATH`다. 여기를 고치면 **운영의 확인 관문이 바뀐다.**
+# `hub-dev`도 같은 파일을 클래스패스에서 읽으므로 대역과 운영이 갈리지 않는다.
+gateVersion: pol-chofam-1
 
 rules:
   - id: acc.layout-stability

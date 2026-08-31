@@ -70,7 +70,15 @@ tasks.named<Test>("jvmTest") {
  * `core`의 JS 라이브러리(`binaries.library()`)와 같은 계열이다: **정본은 slime에 남고
  * 소비자는 산출물을 읽는다.** society가 YAML 사본을 지니면 정책이 두 곳에서 갈린다.
  */
-val policySource = layout.projectDirectory.file("../hub-dev/src/main/resources/policy.yaml")
+// **정본은 `core`가 든다.**
+//
+// 종전에는 `hub-dev/src/main/resources/`에 있었다 — 개발용 대역의 리소스 파일이
+// **배포된 society의 관문**이었다는 뜻이다(`SLIME_POLICY_PATH`가 이 산출물을
+// 가리킨다). 대역을 고치는 사람은 자기가 운영 관문을 고친다는 것을 모른다.
+//
+// `hub-dev`는 그대로 `getResourceAsStream("/policy.yaml")`로 읽는다 —
+// `core`에 의존하므로 이 리소스가 그쪽 클래스패스에 그대로 실린다.
+val policySource = layout.projectDirectory.file("src/jvmMain/resources/policy.yaml")
 val policyOutput = layout.buildDirectory.file("policy/policy.compiled.json")
 
 tasks.register<JavaExec>("compilePolicy") {
