@@ -74,7 +74,7 @@ Android 단독 사용자에게 폰 Hub가 유리하다(지연·프라이버시)�
 
 **만들지 않는 현 상태가 맞다.** society의 "M3에 요청하겠다"가 유효하고, 요청보다 앞서 만들면 요청이 아니라 추측을 구현하게 된다.
 
-- **M3 진입 신호:** Q1-a와 같은 사슬이다. 더 이른 신호를 하나 주면 — **society S-9·S-10이 M3 항목인데 S-10(Contract Registry, 종전 범위)이 [3차 답변](https://github.com/hs9147/society/blob/main/docs/work-order-answer-3.md)으로 방금 착수 가능해졌다.** S-10 진행이 보이기 시작하면 M3 요청이 가까운 것이다.
+- **M3 진입 신호:** Q1-a와 같은 사슬이다. 더 이른 신호를 하나 주면 — **society S-9·S-10이 M3 항목인데 S-10(Contract Registry, 종전 범위)이 [3차 답변](https://github.com/hs9147/society-v26/blob/main/docs/work-order-answer-3.md)으로 방금 착수 가능해졌다.** S-10 진행이 보이기 시작하면 M3 요청이 가까운 것이다.
 - **셋 그대로인가:** 지금 아는 범위에서 **변경 신호가 없다.** 특히 society 3차 답변이 고용·과금을 비추진 정본으로 판정했으므로, 세 흐름(`transitionProposal`·`recruit*`·`evaluationForm`)에 에이전트 고용 계열이 **추가될** 가능성은 당분간 닫혔다 — `recruit*`는 사람 모집(C4)이라 그 판정의 영향도 받지 않는다. 확정은 society의 M3 요청서가 한다.
 
 `KNOWN_PATTERNS`에 이름만 두고 렌더러가 자리표시를 그리는 현 처리 — 조용히 깨지지 않게 하는 — 는 그대로 좋다.
@@ -283,7 +283,7 @@ society가 라벨을 바꾼다 (예: 공인 → 인증)
 
 ### `Q1` — `S-5`의 "절대 차단"이 없다
 
-society [`feasible-scope.md:52`](https://github.com/hs9147/society/blob/main/docs/feasible-scope.md)가 이렇게 적고 있었다.
+society [`feasible-scope.md:52`](https://github.com/hs9147/society-v26/blob/main/docs/feasible-scope.md)가 이렇게 적고 있었다.
 
 > *"`S-5`가 **2단 연쇄**다. `B-1`이 없으면 `INFRA-3`을 통과할 수 없고, `INFRA-3` 없이는 M1을 배포할 수 없다. **이것이 이 저장소의 유일한 절대 차단이다.**"*
 
