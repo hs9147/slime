@@ -649,7 +649,7 @@ slime이 적었다 — *"Hub가 society와 같은 프로세스이므로 «Hub까
 # 작업 지시 — society Hub가 섰다 (총괄 §58, 2026-08-24)
 
 > **경위:** 주관자 *"society hub 구현 진행"*. society가 `ADR-1` 안 A의 Hub를 세웠다 —
-> 전송·인증·영속화·격리 완료, 실측 **155 / 155**([`society/docs/hub.md`](https://github.com/hs9147/society-v26/blob/main/docs/hub.md)).
+> 전송·인증·영속화·격리 완료, 실측 **155 / 155**([`society/docs/hub.md`](https://github.com/hs9147/society/blob/main/docs/hub.md)).
 > **`hub-dev`의 대역 역할이 여기서 끝난다.**
 
 ## ① `core`를 **JS 라이브러리로 낸다** — 안 A의 전제인데 아직 없다
